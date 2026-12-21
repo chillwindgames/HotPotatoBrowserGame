@@ -1,6 +1,10 @@
 import { render } from "preact";
 import { App } from "./app.tsx";
+import { watchViewport } from "./viewport.ts";
 import "./styles.css";
+
+// Before the first render, so the layout fits the visible screen from the start.
+watchViewport();
 
 const root = document.getElementById("app")!;
 // The pre-rendered landing markup is replaced once the app is ready.

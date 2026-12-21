@@ -77,6 +77,10 @@ test("the potato explodes when the fuse runs out", async ({ page }) => {
   await clearRounds(page, 1, 1);
   await waitForRound(page, 2);
   await expect(page.locator(".boom-text")).toHaveText("BOOM!", { timeout: 25_000 });
+  // No colour flash over the screen: the background stays as it is when the potato explodes.
+  const animations = await page.evaluate(() => document.getAnimations().map((a) => (a as CSSAnimation).animationName));
+  expect(animations).not.toContain("flash");
+  expect(await page.locator("main.game").evaluate((el) => getComputedStyle(el, "::after").content)).toBe("none");
   await expect(page.locator("h1.result-title")).toHaveText("Round 2", { timeout: 15_000 });
   const share = await page.locator(".share-preview").innerText();
   expect(share).toContain("💥");

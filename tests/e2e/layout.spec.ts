@@ -89,6 +89,69 @@ test("turning the phone mid-round keeps the round playable", async ({ page }) =>
   }
 });
 
+/**
+ * An iPhone does not resize the page for its keyboard: the keyboard covers the
+ * bottom of the screen and Safari scrolls the page up, which used to push the
+ * category off the top. Chromium cannot open an iPhone keyboard, so the test
+ * stands in for Safari's visual viewport: the visible band of the page.
+ */
+test("with an iPhone keyboard open, the category and the answer box stay in the visible part of the screen", async ({ page }) => {
+  await page.addInitScript(() => {
+    const vv = new EventTarget();
+    const state = { height: window.innerHeight, offsetTop: 0 };
+    const props: Record<string, () => number> = {
+      height: () => state.height,
+      width: () => window.innerWidth,
+      offsetTop: () => state.offsetTop,
+      offsetLeft: () => 0,
+      pageTop: () => state.offsetTop,
+      pageLeft: () => 0,
+      scale: () => 1,
+    };
+    for (const [key, get] of Object.entries(props)) Object.defineProperty(vv, key, { get });
+    Object.defineProperty(window, "visualViewport", { get: () => vv, configurable: true });
+    (window as unknown as { keyboard: (h: number, top: number) => void }).keyboard = (h, top) => {
+      state.height = h;
+      state.offsetTop = top;
+      vv.dispatchEvent(new Event("resize"));
+      vv.dispatchEvent(new Event("scroll"));
+    };
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startRun(page);
+  await waitForRound(page, 1);
+
+  const keyboard = (h: number, top: number) =>
+    page.evaluate(([h, top]) => (window as unknown as { keyboard: (h: number, top: number) => void }).keyboard(h!, top!), [h, top]);
+  const expectInBand = async (top: number, height: number, selectors: string[]) => {
+    for (const sel of selectors) {
+      const box = (await page.locator(sel).first().boundingBox())!;
+      expect(box, sel).not.toBeNull();
+      expect(box.y, `${sel} top`).toBeGreaterThanOrEqual(top - 1);
+      expect(box.y + box.height, `${sel} bottom`).toBeLessThanOrEqual(top + height + 1);
+    }
+  };
+
+  // A big phone (about 430px left above the keyboard) and a small one (about 330px).
+  for (const [height, top] of [[430, 300], [330, 360]] as const) {
+    await keyboard(height, top);
+    await expect(page.locator("html")).toHaveClass(/keyboard-open/);
+    await expectInBand(top, height, [".score", ".icon-btn", ".fuse", "h1.category", ".rule", "#answer"]);
+  }
+
+  await keyboard(430, 300);
+  await page.locator("#answer").fill("zorbelberry");
+  await page.locator("#answer").press("Enter");
+  await expect(page.getByRole("button", { name: "Yes, that!" })).toBeVisible();
+  await expectInBand(300, 430, ["h1.category", ".feedback", ".near-actions", "#answer"]);
+
+  // Keyboard closed: back to the normal layout.
+  await keyboard(844, 0);
+  await expect(page.locator("html")).not.toHaveClass(/keyboard-open/);
+  await expect(page.locator("h1.category")).toBeInViewport();
+  await expect(page.locator("#answer")).toBeInViewport();
+});
+
 test("the fuse gets shorter after round 3 and the background stays plain", async ({ page }) => {
   test.setTimeout(60_000);
   await startRun(page);
