@@ -253,7 +253,7 @@ Anything else can be requested at chillwindgames@proton.me. Players can also com
 | --- | --- | --- |
 | Vercel Inc. | Hosting, CDN, serverless functions, logs | EU region for functions; global edge network for static files |
 | Neon Inc. | Postgres database | EU (Frankfurt) |
-| Upstash Inc. | Redis for leaderboards and rate limits | EU (Frankfurt) |
+| Upstash Inc. | Redis for rate limits (*as built*; leaderboards are in Postgres) | EU (Frankfurt) |
 | Proton AG | Contact email | Switzerland (EU adequacy decision) |
 
 Each processor has a data processing agreement under GDPR Article 28. Vercel, Neon and Upstash are US companies. Transfers are covered by the EU-US Data Privacy Framework where the company is certified, and by Standard Contractual Clauses otherwise. Any new processor is added to this table before it receives data.
@@ -313,7 +313,7 @@ A `/.well-known/security.txt` file points security researchers to chillwindgames
 - **Ladders are published ahead of time.** Each day's ladder is approved and loaded into the database at least 7 days in advance. The midnight UTC job only flips its status to published, so a failed job cannot leave players without a game, and a second scheduled check retries it.
 - **Idempotent writes.** Each answer and run submission carries a client-generated request id, so a retried request after a network blip is never counted twice.
 - **Resilient runs.** If the connection drops mid-round, the client retries with backoff. The server's round clock keeps running, so a dropped connection cannot be used to pause the fuse, but a reload resumes the run where it stands.
-- **Graceful degradation.** If Redis is unavailable, leaderboards show the last cached version while play continues on Postgres.
+- **Graceful degradation.** If Redis is unavailable, leaderboards show the last cached version while play continues on Postgres. *As built:* leaderboards do not use Redis at all, and if Redis is unreachable the rate limits let requests through, so play and boards carry on.
 - **Backups.** Neon point-in-time restore covers 6 hours on the free plan and up to 7 days on the paid Launch plan, which the game moves to before the public launch (section 13.1). Restores are tested once per quarter.
 - **Monitoring.** Vercel logs and runtime error alerts, an uptime check on the API every minute, and an alert if a day's ladder is not published by 00:05 UTC.
 - **Environments.** Every pull request gets a Vercel preview deployment with its own test database branch. Production deploys only from `main`.
@@ -334,6 +334,8 @@ Vercel, Neon and Upstash all scale automatically, so there are no servers to res
 
 - At most 20 function calls per run. Merging "start next round" into the response to a correct answer would bring this down to about 14.
 - At most 15 Redis commands per run. Only the answer route is rate limited in Redis, with one command per request, and leaderboard updates happen once per run. Other routes rely on Vercel's firewall rules and on database constraints.
+
+*As built:* a correct answer already returns the next round, and the result comes with the final answer, so a typical run is about 12 to 16 calls: state, start, one to two answers per round, then stats and the leaderboard. Each rate-limit check is one Redis command (an `EVAL` of `INCR` and `EXPIRE`). Besides answers, starting a run, setting a name and creating or joining a league are limited, which adds one or two commands per run. Leaderboards make no Redis calls.
 - At most 2 database queries per function call, and no database query for answer checking (see below).
 
 **Which quota binds first.** At those budgets the free tiers cover roughly:
@@ -358,9 +360,11 @@ So the first upgrades are:
 
 **Answer checking in memory.** The first answer check on a new serverless instance loads that day's normalised answer sets from Postgres into memory, keyed by date. Later checks on the same instance need no database query. Vercel reuses warm instances across many requests, so most checks hit memory. The cache is dropped when the date changes.
 
-**Database connections.** Serverless functions open many short-lived connections, which can exhaust a normal Postgres server. The API always connects through Neon's pooled connection string (the `-pooler` host name), which accepts up to 10,000 client connections and shares a small number of real database connections between them. Each function keeps one pooled client per instance and reuses it.
+**Database connections.** Serverless functions open many short-lived connections, which can exhaust a normal Postgres server. The API always connects through Neon's pooled connection string (the `-pooler` host name), which accepts up to 10,000 client connections and shares a small number of real database connections between them. Each function keeps one pooled client per instance and reuses it. *As built:* the API uses Neon's serverless driver over HTTP (`@neondatabase/serverless`), which opens no long-lived connection at all; each query is one HTTPS request to the pooled endpoint.
 
 **Leaderboards at scale.** Redis sorted sets give rank lookups in logarithmic time, so a board with a million players is as quick as one with a hundred. Only the top 100 and the player's own position are ever returned.
+
+*As built:* boards are read from Postgres through an index on date and score, and the global board is cached at the CDN for 30 seconds, so the database sees at most a couple of board queries a minute however many players look. A player's own rank is one counting query, made only when their result is shown. Moving boards to Redis sorted sets is worth it only if those queries become slow, likely well past 100,000 daily players.
 
 **Rough monthly cost as the game grows** (order of magnitude only):
 
