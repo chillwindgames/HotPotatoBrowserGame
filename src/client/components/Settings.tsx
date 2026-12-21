@@ -115,7 +115,7 @@ export function Settings(props: { onClose: () => void; calmMotion: boolean; onCa
       <h3>{t.yourData}</h3>
       <p class="muted">{t.yourDataIntro}</p>
       <div class="row wrap">
-        <a class="btn small" href="/api/me" download="hot-potato-my-data.json">
+        <a class="btn small" href="/api/me" download="spudfuse-my-data.json">
           {t.download}
         </a>
         {!confirming ? (

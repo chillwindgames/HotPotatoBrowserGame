@@ -44,7 +44,7 @@ describe("display names", () => {
     "Hitler99", "Heil", "Nazi Spud", "kkk", "spud 1488", "14 88", "white power",
     "rapist", "rape", "pedo", "kys", "kill yourself", "suicide",
     "vittu", "perkele", "paska", "huora", "kyrpä", "saatana", "scheisse", "puta", "merde", "cazzo",
-    "Admin", "HotPotato Admin", "Hot Potato", "Moderator", "official spud", "Support", "System",
+    "Admin", "Spudfuse", "HotPotato Admin", "Hot Potato", "Moderator", "official spud", "Support", "System",
   ];
   for (const name of blocked) {
     it(`blocks "${name}"`, () => {

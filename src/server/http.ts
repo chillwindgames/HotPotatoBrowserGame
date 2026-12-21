@@ -528,11 +528,11 @@ route("GET", /^\/api\/me$/, async (req, deps) => {
   const body = {
     exportedAt: new Date(deps.now()).toISOString(),
     about:
-      "Everything Hot Potato stores about you. Your player id is a random number kept in a cookie. " +
+      "Everything Spudfuse stores about you. Your player id is a random number kept in a cookie. " +
       (deps.contactEmail ? `Questions: ${deps.contactEmail}` : "Questions: see the contact address on the privacy page."),
     data,
   };
-  return json(body, 200, { "Content-Disposition": 'attachment; filename="hot-potato-my-data.json"' });
+  return json(body, 200, { "Content-Disposition": 'attachment; filename="spudfuse-my-data.json"' });
 });
 
 route("DELETE", /^\/api\/me$/, async (req, deps) => {

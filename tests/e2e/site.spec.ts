@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => freshPlayer(page));
 test("home page loads with today's potato and no errors", async ({ page }) => {
   const check = watchErrors(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Hot Potato");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Spudfuse");
   await expect(page.getByRole("button", { name: "Light the fuse" })).toBeEnabled();
   await expect(page.getByRole("heading", { name: "How to play" })).toBeVisible();
   check();

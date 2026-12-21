@@ -1,6 +1,6 @@
 # Data protection impact assessment
 
-GDPR Article 35. A full DPIA is not legally required for Hot Potato: it does not
+GDPR Article 35. A full DPIA is not legally required for Spudfuse: it does not
 process special-category data, does not profile or monitor players systematically,
 and does not make automated decisions with legal effect. This short assessment is
 kept anyway and updated whenever a feature touches personal data.

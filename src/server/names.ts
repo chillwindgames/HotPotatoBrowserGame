@@ -51,7 +51,7 @@ const ANYWHERE = [
   "killyourself", "killurself", "selfharm", "cutyourself", "suicide", "genocide", "massacre",
   "schoolshoot", "beheading",
   // pretending to be the game
-  "hotpotato", "administrator",
+  "spudfuse", "hotpotato", "administrator",
 ];
 
 // Offensive only as a whole word (with an optional plural).

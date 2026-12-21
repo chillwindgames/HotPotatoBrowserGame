@@ -1,5 +1,5 @@
 /*
- * Hot Potato service worker: caches the app shell so the game opens instantly
+ * Spudfuse service worker: caches the app shell so the game opens instantly
  * and works offline once loaded. It never caches /api responses, which carry
  * game content and scores (README section 6).
  *

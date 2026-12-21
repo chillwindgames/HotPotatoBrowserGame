@@ -1,4 +1,6 @@
-# Hot Potato
+# Spudfuse
+
+*Launched as "Hot Potato" and renamed in December 2026. The repositories, the Vercel project and the old address still use the old name.*
 
 A daily browser word game: answer a ladder of 10 categories, from easy to very hard, before the fuse burns out. One miss and the potato explodes.
 
@@ -37,7 +39,7 @@ This README is the technical design. It covers how the game is built, how answer
 
 ## 1. Goals and quality bar
 
-Hot Potato has its own gameplay, theme and wording. Everything around the gameplay should match the best daily web games (krillion.io is the reference point):
+Spudfuse has its own gameplay, theme and wording. Everything around the gameplay should match the best daily web games (krillion.io is the reference point):
 
 | Area | Bar |
 | --- | --- |
@@ -243,11 +245,11 @@ Database migrations are versioned in this repository and run in continuous integ
 
 ## 11. Privacy and GDPR
 
-Hot Potato is designed to collect as little as possible. Privacy by design and by default (GDPR Article 25) is a hard requirement for every feature.
+Spudfuse is designed to collect as little as possible. Privacy by design and by default (GDPR Article 25) is a hard requirement for every feature.
 
 ### 11.1 Controller and contact
 
-The controller is the operator of Hot Potato (chillwindgames). For any question about personal data, or to use any of the rights below, email **chillwindgames@proton.me**. Requests are answered within one month (GDPR Article 12(3)).
+The controller is the operator of Spudfuse (chillwindgames). For any question about personal data, or to use any of the rights below, email **chillwindgames@proton.me**. Requests are answered within one month (GDPR Article 12(3)).
 
 ### 11.2 What we store, why, and for how long
 
@@ -312,7 +314,7 @@ The game does not ask for age and collects no data that identifies a person. Pla
 
 ## 12. Security
 
-The security baseline follows the OWASP Application Security Verification Standard (ASVS) 4.0 level 2 and the OWASP Top 10, with practices aligned to ISO/IEC 27001 controls. Hot Potato is not certified against these standards. They are the checklist each release is reviewed against.
+The security baseline follows the OWASP Application Security Verification Standard (ASVS) 4.0 level 2 and the OWASP Top 10, with practices aligned to ISO/IEC 27001 controls. Spudfuse is not certified against these standards. They are the checklist each release is reviewed against.
 
 ### 12.1 Transport and browser
 
@@ -467,6 +469,12 @@ The rule is to learn that something broke without learning anything about player
 - **Alerts.** The **Monitor** workflow (`.github/workflows/monitor.yml`) runs `scripts/check-site.ts` against the live site every 30 minutes, and in full every 6 hours. After three failed tries it opens a GitHub issue assigned to the owner, and closes it once a full check passes. It also checks the security headers and that a plain visit sets no cookie.
 - **Logs.** The server writes one JSON line per error and per daily job (`src/server/log.ts`), and nothing for ordinary requests. Player ids, IP and email addresses, URLs and tokens are redacted from every line, and challenge codes from paths. Vercel shows logs for one day on the Pro plan. They are not sent to a log service, which would be one more company holding data about players.
 
+### 13.4 Domain and DNS
+
+The game runs on Vercel's `hot-potato-pearl.vercel.app` until it moves to `spudfuse.io`. The domain is at Cloudflare Registrar with Cloudflare DNS and DNSSEC, and Cloudflare's proxy switched **off**, so players connect straight to Vercel. The proxy would hide players' IP addresses from the rate limits, decrypt all traffic at one more company, and is advised against by Vercel.
+
+*As built:* setting `SITE_URL` to `https://spudfuse.io` makes the build redirect pages on the old address to the new one (`src/server/old-address.ts`). The API and files on the old address are never redirected, so runs in progress and the daily job keep working. The reasons, the DNS records, the steps and what players will notice are in [`docs/domain.md`](docs/domain.md).
+
 ## 14. Content pipeline
 
 1. AI drafts ladders: 10 categories per day, each with a title, an edge-case rule, a complete answer list with aliases, and a difficulty rating.
@@ -486,7 +494,7 @@ Everything runs on free tiers except Vercel:
 | Vercel | Pro since 21 December 2026, $20 per month with $20 of usage included | Moved from Hobby so that Vercel's data processing agreement covers the game (section 11.4). Pro also allows commercial use, and extra usage is billed instead of pausing the site, so keep a spend limit set. |
 | Neon Postgres | Free during development | Move to Launch (pay per use) before the public launch, so the database is never suspended mid-month. See section 13.1. |
 | Upstash Redis | Free | Turn on pay-as-you-go before the public launch. It costs nothing until the 500,000 free commands per month are used. |
-| Domain | About €10 to €15 per year | — |
+| Domain (`spudfuse.io`) | About $32 for the first year, then about $50 per year | See section 13.4. |
 | Proton Mail | Free | — |
 
 Costs are kept down by serving the app statically from the CDN, caching stats and leaderboards for short periods, and keeping the day's answer sets in memory instead of querying the database for every check.

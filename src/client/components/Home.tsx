@@ -26,7 +26,7 @@ export function Home(props: {
           </p>
         )}
         <h1 class="logo">
-          <span class="logo-hot">Hot</span> <span class="logo-potato">Potato</span>
+          <span class="logo-spud">Spud</span><span class="logo-fuse">fuse</span>
         </h1>
         <p class="tagline">{t.tagline}</p>
         <Potato mood="calm" className="bob" size={260} />

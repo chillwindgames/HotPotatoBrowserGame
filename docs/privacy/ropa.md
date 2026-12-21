@@ -5,7 +5,7 @@ Last reviewed: 21 December 2026, after player-chosen names were replaced by rand
 
 ## Controller
 
-- **Controller:** the operator of Hot Potato (chillwindgames).
+- **Controller:** the operator of Spudfuse (chillwindgames).
 - **Contact:** the privacy address in [README section 17](../../README.md#17-contact).
 - **Representative / DPO:** none required (no large-scale or special-category processing).
 
