@@ -964,14 +964,14 @@ input:not([type]) {
   color: var(--ink-soft);
 }
 
-.inline-form {
-  text-align: left;
-  margin: 10px 0;
-}
-.inline-form label {
-  display: block;
+.player-name {
+  margin: 14px 0 4px;
   font-weight: 600;
-  margin-bottom: 4px;
+}
+.board-list li.me {
+  font-weight: 700;
+  background: var(--hover);
+  border-radius: 8px;
 }
 .form-msg {
   margin: 6px 0 0;

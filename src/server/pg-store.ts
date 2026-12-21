@@ -9,7 +9,7 @@ import type { LeaderboardEntry } from "../shared/api-types.ts";
 import { ROUNDS } from "../shared/rules.ts";
 import type { Ladder } from "./content.ts";
 import { lastAcceptedAt, type PlayerRecord, type RunRecord, type StoredRound } from "./game.ts";
-import { ANONYMOUS_NAME, type LadderStatus, type PlayerExport, type Store } from "./store.ts";
+import { ANONYMOUS_NAME, NameTakenError, type LadderStatus, type PlayerExport, type Store } from "./store.ts";
 
 /** The one thing the store needs from a driver: parameterised queries returning rows. */
 export interface Sql {
@@ -153,12 +153,14 @@ export class PgStore implements Store {
     return { player: row ? toPlayer(row) : null, run: row ? toRun(row) : null };
   }
 
-  async startRun(run: RunRecord) {
+  async startRun(run: RunRecord, newPlayerName: string) {
     // Upsert the player with the streak for this date, then insert the run if there is none.
-    const rows = await this.sql.query(
+    // A new player gets `newPlayerName`; an existing player keeps their name.
+    const rows = await this.sql
+      .query(
       `with p as (
-         insert into player (id, last_seen_date, last_played_date, streak, best_streak, created_at)
-         values ($1::uuid, $2::date, $2::date, 1, 1, ${ts("$13")})
+         insert into player (id, last_seen_date, last_played_date, streak, best_streak, created_at, display_name)
+         values ($1::uuid, $2::date, $2::date, 1, 1, ${ts("$13")}, $14)
          on conflict (id) do update set
            last_seen_date = greatest(player.last_seen_date, excluded.last_seen_date),
            streak = case when player.last_played_date = $2::date then player.streak
@@ -194,8 +196,14 @@ export class PgStore implements Store {
         run.attempts,
         run.shareCode,
         run.createdAt,
+        newPlayerName,
       ],
-    );
+      )
+      .catch((e: unknown) => {
+        const err = e as { code?: string; constraint?: string };
+        if (err.code === "23505" && err.constraint === "player_display_name_key") throw new NameTakenError();
+        throw e;
+      });
     const row = rows[0]!;
     const player = toPlayer(row)!;
     const created = toRun(row);
@@ -303,15 +311,6 @@ export class PgStore implements Store {
     const row = rows[0];
     if (!row) return null;
     return { run: toRun(row)!, displayName: (row.display_name as string | null) ?? null };
-  }
-
-  async setDisplayName(playerId: string, name: string | null, today: string) {
-    await this.sql.query(
-      `insert into player (id, last_seen_date, display_name) values ($1::uuid, $2::date, $3)
-       on conflict (id) do update set display_name = excluded.display_name,
-         last_seen_date = greatest(player.last_seen_date, excluded.last_seen_date)`,
-      [playerId, today, name],
-    );
   }
 
   async exportPlayer(playerId: string): Promise<PlayerExport | null> {

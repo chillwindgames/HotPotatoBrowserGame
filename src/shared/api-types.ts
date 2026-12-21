@@ -60,6 +60,14 @@ export interface StateResponse {
   puzzle: number;
   serverNow: number;
   run: RunView | null;
+  /** The player's random leaderboard name, once they have started a run. */
+  displayName: string | null;
+}
+
+export interface StartResponse {
+  created: boolean;
+  run: RunView;
+  /** The player's random leaderboard name. */
   displayName: string | null;
 }
 

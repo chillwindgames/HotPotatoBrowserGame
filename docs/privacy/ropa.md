@@ -1,7 +1,7 @@
 # Record of processing activities
 
 GDPR Article 30(1). Kept up to date with every change that touches personal data.
-Last reviewed: 21 December 2026, after friend leagues were removed and the name filter was tightened.
+Last reviewed: 21 December 2026, after player-chosen names were replaced by random names.
 
 ## Controller
 
@@ -31,10 +31,10 @@ Last reviewed: 21 December 2026, after friend leagues were removed and the name 
 | --- | --- |
 | Purpose | Show daily rankings and let players challenge friends. |
 | Legal basis | Art. 6(1)(b). |
-| Data subjects | Players who finish a run; players who set a name. |
-| Personal data | Optional display name (2 to 20 characters, filtered for offensive, impersonating and identifying content); score and round reached. |
-| Recipients | Other players see display names, scores and rounds. Player ids are never shown. A challenge link shows only the name, score and round of that one run. A saved name that fails the current filter is shown as "Anonymous potato". |
-| Retention | Name: until changed or deleted. |
+| Data subjects | Players who finish a run. |
+| Personal data | A random, unique player name given by the game (for example "Crispy Tater 4821"; players cannot choose or type one); score and round reached. |
+| Recipients | Other players see player names, scores and rounds. Player ids are never shown. A challenge link shows only the name, score and round of that one run. A saved name that fails the current filter is shown as "Anonymous potato". |
+| Retention | Same as the player id. |
 
 ### 3. Security and abuse prevention
 
@@ -73,4 +73,5 @@ browser's local storage and are never sent to the server. No personal data is pr
 ## Change log
 
 - 2026-12-21: first record, written with the first playable version.
+- 2026-12-21: player-chosen display names replaced by random names given by the game; no free text from players is processed.
 - 2026-12-21: friend leagues removed (no league names, invite codes or memberships are processed); the theme setting added to activity 5; log redaction added to activity 3.
