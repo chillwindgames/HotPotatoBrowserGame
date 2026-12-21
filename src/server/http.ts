@@ -226,10 +226,23 @@ const CODE_RE = /^[23456789abcdefghjkmnpqrstuvwxyz]{8,12}$/;
 
 const ladderCache = new Map<string, { ladder: CompiledLadder | null; at: number }>();
 
+/** Loads under way, so requests that arrive together on a cold instance share one query. */
+const ladderLoads = new Map<string, Promise<CompiledLadder | null>>();
+
 async function loadLadder(deps: Deps, date: string): Promise<CompiledLadder | null> {
   const hit = ladderCache.get(date);
   const now = Date.now();
   if (hit && now - hit.at < LADDER_TTL_MS) return hit.ladder;
+  const underway = ladderLoads.get(date);
+  if (underway) return underway;
+  const load = fetchLadder(deps, date, now).finally(() => {
+    if (ladderLoads.get(date) === load) ladderLoads.delete(date);
+  });
+  ladderLoads.set(date, load);
+  return load;
+}
+
+async function fetchLadder(deps: Deps, date: string, now: number): Promise<CompiledLadder | null> {
   const raw = await deps.store.getLadder(date);
   const ladder = raw ? compileLadder(raw) : null;
   ladderCache.set(date, { ladder, at: now });
@@ -240,6 +253,7 @@ async function loadLadder(deps: Deps, date: string): Promise<CompiledLadder | nu
 /** For tests: forget cached ladders. */
 export function clearLadderCache(): void {
   ladderCache.clear();
+  ladderLoads.clear();
 }
 
 async function requireLadder(deps: Deps, date: string): Promise<CompiledLadder> {
@@ -305,12 +319,17 @@ async function mutateRun(
   if (!playerId) throw new HttpError(409, "no_run", "Start today's run first.");
   const date = gameDate(deps.now());
   for (let attempt = 0; attempt < 3; attempt++) {
-    const { player, run } = await deps.store.getPlayerAndRun(playerId, date);
+    // Side by side: on a fresh server instance the ladder is not in memory yet.
+    const [{ player, run }, ladder] = await Promise.all([
+      deps.store.getPlayerAndRun(playerId, date),
+      requireLadder(deps, date),
+    ]);
     if (!run) throw new HttpError(409, "no_run", "Start today's run first.");
     if (requestId && run.lastRequest?.id === requestId) {
-      return json(JSON.parse(run.lastRequest.response));
+      if ("response" in run.lastRequest) return json(JSON.parse(run.lastRequest.response));
+      const replay: AnswerResponse = { ...run.lastRequest.outcome, run: await viewFor(deps, run, player, ladder) };
+      return json(replay);
     }
-    const ladder = await requireLadder(deps, run.date);
     const now = deps.now();
     let outcome: Outcome;
     try {
@@ -321,7 +340,9 @@ async function mutateRun(
     }
     const view = await viewFor(deps, run, player, ladder);
     const body: AnswerResponse = { ...outcome, run: view };
-    if (requestId) run.lastRequest = { id: requestId, response: JSON.stringify(body) };
+    // Nothing changed (the round or run is already over), so there is nothing to save.
+    if (outcome.outcome === "not_active") return json(body);
+    if (requestId) run.lastRequest = { id: requestId, outcome };
     if (await deps.store.saveRun(run)) return json(body);
     // Someone else changed the run (a double tap on another request): retry on fresh state.
   }
