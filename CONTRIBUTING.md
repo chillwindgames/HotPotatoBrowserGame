@@ -58,9 +58,12 @@ A ladder is a JSON file with a `date` and exactly 10 `categories`. Each category
 `difficulty` (1 to 10, never lower than the round before), `answers`, each with a
 `canonical` spelling and optional `aliases`, and optional `rejects`: common wrong guesses
 a letter or two from a right answer, which are refused instead of offered as a near miss.
-The rule is shown when the round starts, so it must never name an answer. Run
+The title and rule are shown when the round starts, so neither may name an answer or an
+alias, not even as an example ("short forms count" rather than listing one). Run
 `npm run content:validate -- path/to/file.json` to check the schema, duplicates, answers
-that would match each other after normalising, and rejects that are also answers.
+that would match each other after normalising, rejects that are also answers, and titles
+or rules that name an answer. Once a day's ladder is live, only its titles and rules can
+still be corrected; its answers stay as they are until the day ends.
 Real ladders are written and approved in the private content repository; see its README
 and [`docs/launch.md`](docs/launch.md).
 

@@ -40,7 +40,7 @@ Production refuses to start if the database, Upstash or either secret (at least 
 2. Merge the ladder pull request, or, if it is already merged, run **Load ladders** by hand. Tick *dry run* first to see the plan.
 3. The log ends with how many days are ready after today. Keep at least 7.
 
-To move ladders to other days, rename the files and change the `date` inside them. The load job runs with `--prune`, so approved future days whose file is gone are removed from the database; today and published days are never touched. That is how the first 14 ladders were moved from 28 December to launch day, 21 December 2026.
+To move ladders to other days, rename the files and change the `date` inside them. The load job runs with `--prune`, so approved future days whose file is gone are removed from the database; today and published days are never removed. Today's live ladder can only take title and rule fixes. That is how the first 14 ladders were moved from 28 December to launch day, 21 December 2026.
 
 ## 6. Switch production on (Claude, only after Lauri says go)
 

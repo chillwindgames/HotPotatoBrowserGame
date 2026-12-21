@@ -14,11 +14,17 @@ import { DATE, T0 } from "./helpers.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 
-/** A ladder that looks real to the loader: same answers as the sample, but no "Sample" titles. */
+/**
+ * A ladder that looks real to the loader: same answers as the sample, but no
+ * "Sample" titles, and rules that do not list the answers.
+ */
 function realLadder(date: string, tweak: (l: ReturnType<typeof sampleLadderData>) => void = () => {}): LadderFile {
   const l = structuredClone(sampleLadderData());
   l.date = date;
-  l.categories.forEach((c) => (c.title = `Test category ${c.round}`));
+  l.categories.forEach((c) => {
+    c.title = `Test category ${c.round}`;
+    c.rule = `Test rule ${c.round}.`;
+  });
   tweak(l);
   return { name: `${date}.json`, data: l };
 }
@@ -96,7 +102,10 @@ if (!url) {
         sql,
         [
           realLadder(yesterday),
-          realLadder(DATE, (l) => (l.categories[0]!.title = "Changed")),
+          realLadder(DATE, (l) => {
+            l.categories[0]!.title = "Changed";
+            l.categories[0]!.answers.pop();
+          }),
           realLadder(addDays(DATE, 1)),
         ],
         T0,
@@ -104,16 +113,50 @@ if (!url) {
       expect(result.errors).toEqual([]);
       expect(result.skipped).toEqual([
         { date: yesterday, reason: "in the past" },
-        { date: DATE, reason: "today's ladder is already live" },
+        { date: DATE, reason: "today's ladder is already live, and its answers cannot change on the day" },
       ]);
       expect(result.loaded).toEqual([addDays(DATE, 1)]);
-      expect((await store.getLadder(DATE))!.categories[0]!.title).toBe("Test category 1");
+      expect(result.retexted).toEqual([]);
+      expect(await store.getLadder(DATE)).toEqual(parsed(realLadder(DATE)));
       expect(await status(yesterday)).toBeNull();
 
       await store.publishLadders(addDays(DATE, 1));
       const again = await planLadders(sql, [realLadder(addDays(DATE, 1))], T0);
       expect(again.skipped).toEqual([{ date: addDays(DATE, 1), reason: "already published" }]);
       expect(again.load).toEqual([]);
+    });
+
+    it("updates only the titles and rules of today's live ladder, published or not", async () => {
+      const answerIds = async () =>
+        (await client.query("select a.id from answer a join category c on c.id = a.category_id where c.ladder_date = $1::date order by a.id", [DATE])).rows;
+      await store.putLadder(parsed(realLadder(DATE)), "approved");
+      const before = await answerIds();
+      const fixed = realLadder(DATE, (l) => {
+        l.categories[0]!.title = "Fixed title";
+        l.categories[8]!.rule = "Fixed rule.";
+      });
+
+      const plan = await planLadders(sql, [fixed], T0);
+      expect(plan.retext.map((l) => l.date)).toEqual([DATE]);
+      expect((await store.getLadder(DATE))!.categories[0]!.title).toBe("Test category 1");
+
+      const result = await loadLadders(sql, [fixed], T0);
+      expect(result.errors).toEqual([]);
+      expect(result.retexted).toEqual([DATE]);
+      expect(result.loaded).toEqual([]);
+      expect(await store.getLadder(DATE)).toEqual(parsed(fixed));
+      expect(await answerIds()).toEqual(before);
+      expect(await status(DATE)).toBe("approved");
+
+      await store.publishLadders(DATE);
+      const again = realLadder(DATE, (l) => (l.categories[0]!.rule = "Fixed again."));
+      expect((await loadLadders(sql, [again], T0)).retexted).toEqual([DATE]);
+      expect((await store.getLadder(DATE))!.categories[0]!.rule).toBe("Fixed again.");
+      expect(await status(DATE)).toBe("published");
+
+      const same = await loadLadders(sql, [again], T0);
+      expect(same.retexted).toEqual([]);
+      expect(same.skipped).toEqual([{ date: DATE, reason: "today's ladder is already live" }]);
     });
 
     it("fills a missing ladder for today", async () => {
