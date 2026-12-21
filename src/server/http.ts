@@ -181,9 +181,16 @@ async function limit(deps: Deps, key: string, max: number, windowSec: number): P
 }
 
 const CODE_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz";
+// Bytes at or above this limit are discarded, so every character is equally likely (no modulo bias).
+const UNBIASED_LIMIT = 256 - (256 % CODE_ALPHABET.length);
 export function randomCode(length: number): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(length));
-  return [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
+  let out = "";
+  while (out.length < length) {
+    for (const b of crypto.getRandomValues(new Uint8Array(length * 2))) {
+      if (b < UNBIASED_LIMIT && out.length < length) out += CODE_ALPHABET[b % CODE_ALPHABET.length];
+    }
+  }
+  return out;
 }
 const CODE_RE = /^[23456789abcdefghjkmnpqrstuvwxyz]{8,12}$/;
 
