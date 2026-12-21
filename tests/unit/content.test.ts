@@ -56,6 +56,31 @@ describe("ladder validation", () => {
     expect(tooLong.ok).toBe(false);
   });
 
+  it("refuses a real ladder whose title or rule names one of its own answers", () => {
+    const real = (tweak: (l: ReturnType<typeof sampleLadderData>) => void = () => {}) =>
+      validateLadder(
+        ladder((l) => {
+          l.categories.forEach((c) => {
+            c.title = `Test category ${c.round}`;
+            c.rule = `Test rule ${c.round}.`;
+          });
+          tweak(l);
+        }),
+      );
+    expect(real().ok).toBe(true);
+    // Same normalisation as answers: case, plurals and the alias "Zorble berry" all count.
+    const rule = real((l) => (l.categories[0]!.rule = "Short forms like PLIMMETS count."));
+    expect(rule.ok).toBe(false);
+    if (!rule.ok) expect(rule.errors).toEqual(['round 1: the rule gives away the answer "Plimmet"']);
+    const title = real((l) => (l.categories[0]!.title = "Zorble berry pies"));
+    expect(title.ok).toBe(false);
+    if (!title.ok) expect(title.errors).toEqual(['round 1: the title gives away the answer "Zorble berry"']);
+    // A longer word that only contains an answer is fine.
+    expect(real((l) => (l.categories[0]!.rule = "Plimmetry is not a fruit.")).ok).toBe(true);
+    // The fake sample ladder lists its answers in its rules on purpose.
+    expect(validateLadder(ladder()).ok).toBe(true);
+  });
+
   it("rejects bad dates, empty titles and control characters", () => {
     expect(validateLadder(ladder((l) => (l.date = "2026-13-01"))).ok).toBe(false);
     expect(validateLadder(ladder((l) => (l.categories[0]!.title = "  "))).ok).toBe(false);

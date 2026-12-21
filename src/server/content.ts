@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { ROUNDS } from "../shared/rules.ts";
 import { isIsoDate } from "../shared/dates.ts";
-import { AnswerClashError, compileCategory, type CompiledCategory } from "./match.ts";
+import { AnswerClashError, compileCategory, tokens, type CompiledCategory } from "./match.ts";
 
 const text = (max: number) =>
   z
@@ -44,7 +44,45 @@ export interface CompiledLadder {
   categories: ReadonlyArray<Category & { compiled: CompiledCategory }>;
 }
 
-/** Validates a ladder: schema, round order, difficulty climb, duplicates and alias clashes. */
+/** Sample ladders are fake development content. The loader refuses them. */
+export function isSampleLadder(ladder: { categories: ReadonlyArray<{ title: string }> }): boolean {
+  return ladder.categories.some((c) => /^sample\b/i.test(c.title));
+}
+
+function containsRun(haystack: readonly string[], needle: readonly string[]): boolean {
+  outer: for (let i = 0; i + needle.length <= haystack.length; i++) {
+    for (let j = 0; j < needle.length; j++) if (haystack[i + j] !== needle[j]) continue outer;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Answers that a category's own title or rule names, as a whole word or
+ * phrase. Both are shown when the round starts, so a named answer is a free
+ * pass. Words are compared the way answers are (case, accents, plurals,
+ * spelling variants), so "Plimmets" in a rule names the answer "Plimmet".
+ */
+export function answerGiveaways(
+  category: Pick<Category, "title" | "rule" | "answers">,
+): { field: "title" | "rule"; answer: string }[] {
+  const found: { field: "title" | "rule"; answer: string }[] = [];
+  for (const field of ["title", "rule"] as const) {
+    const words = tokens(category[field]);
+    for (const a of category.answers) {
+      for (const form of [a.canonical, ...a.aliases]) {
+        const needle = tokens(form);
+        if (needle.length > 0 && containsRun(words, needle)) found.push({ field, answer: form });
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * Validates a ladder: schema, round order, difficulty climb, duplicates,
+ * alias clashes, and (for real ladders) titles or rules that give away an answer.
+ */
 export function validateLadder(input: unknown): { ok: true; ladder: Ladder } | { ok: false; errors: string[] } {
   const parsed = ladderSchema.safeParse(input);
   if (!parsed.success) {
@@ -70,6 +108,10 @@ export function validateLadder(input: unknown): { ok: true; ladder: Ladder } | {
     } catch (e) {
       if (e instanceof AnswerClashError) errors.push(`round ${c.round}: ${e.message}`);
       else throw e;
+    }
+    // The fake sample ladder lists its answers in its rules on purpose, so testers can play it.
+    if (!isSampleLadder(ladder)) {
+      for (const g of answerGiveaways(c)) errors.push(`round ${c.round}: the ${g.field} gives away the answer "${g.answer}"`);
     }
   });
   return errors.length ? { ok: false, errors } : { ok: true, ladder };

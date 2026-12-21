@@ -50,7 +50,7 @@ try {
 
   const now = Date.now();
   const result = dryRun
-    ? { ...(await planLadders(sql, files, now, { prune })), loaded: [] as string[] }
+    ? { ...(await planLadders(sql, files, now, { prune })), loaded: [] as string[], retexted: [] as string[] }
     : await loadLadders(sql, files, now, { prune });
   for (const s of result.skipped) console.log(`${s.date}: skipped (${s.reason})`);
   if (result.errors.length > 0) {
@@ -60,9 +60,11 @@ try {
   }
   if (dryRun) {
     console.log(`Dry run: would load ${result.load.map((l) => l.date).join(", ") || "nothing"}.`);
+    if (result.retext.length) console.log(`Dry run: would update titles and rules of today's live ladder (${result.retext.map((l) => l.date).join(", ")}).`);
     if (result.remove.length) console.log(`Dry run: would remove (no file any more): ${result.remove.join(", ")}.`);
   } else {
     console.log(result.loaded.length ? `Loaded as approved: ${result.loaded.join(", ")}` : "Nothing new to load.");
+    if (result.retexted.length) console.log(`Updated titles and rules of today's live ladder (${result.retexted.join(", ")}). Answers are unchanged.`);
     if (result.remove.length) console.log(`Removed (no file any more): ${result.remove.join(", ")}`);
   }
   const ahead = await daysReadyAhead(sql, now);
