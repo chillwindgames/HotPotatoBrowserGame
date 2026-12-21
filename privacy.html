@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Privacy · Hot Potato</title>
+    <meta name="description" content="What Hot Potato stores about you, why, for how long, and how to get it or delete it." />
+    <meta name="theme-color" content="#fff4e0" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+  </head>
+  <body>
+    <div class="app">
+      <main class="prose">
+        <p><a href="/">← Back to the potato</a></p>
+        <h1>Privacy</h1>
+        <p class="muted">Last updated: 21 December 2026</p>
+
+        <p>
+          Hot Potato is built to know as little about you as possible. There is no sign-up, no advertising, no tracking
+          and no third-party scripts. This page explains, in plain words, everything we store.
+        </p>
+
+        <h2>Who we are and how to reach us</h2>
+        <p>
+          Hot Potato is run by chillwindgames, the data controller. For any question about your data, or to use any of
+          your rights, email %CONTACT_LINK%. We answer within one month.
+        </p>
+
+        <h2>What we store, why, and for how long</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>What</th><th>Why</th><th>Legal basis (GDPR)</th><th>How long</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>A random player id in one cookie (<code>__Host-hp_pid</code>)</td>
+                <td>So you get one run a day, your streak and your leaderboard place</td>
+                <td>Providing the game you asked for (Art. 6(1)(b))</td>
+                <td>Until you delete it, or 13 months after you last played</td>
+              </tr>
+              <tr>
+                <td>Your runs: date, round reached, accepted answers, answer times, score</td>
+                <td>Scoring, leaderboards, streaks and daily stats</td>
+                <td>Art. 6(1)(b)</td>
+                <td>Same as the player id</td>
+              </tr>
+              <tr>
+                <td>Your display name, if you choose one</td>
+                <td>Shown on leaderboards and in your leagues</td>
+                <td>Art. 6(1)(b)</td>
+                <td>Until you change or delete it</td>
+              </tr>
+              <tr>
+                <td>Friend leagues you create or join</td>
+                <td>Private leaderboards</td>
+                <td>Art. 6(1)(b)</td>
+                <td>Until you leave or delete your data</td>
+              </tr>
+              <tr>
+                <td>Wrong answers you type</td>
+                <td colspan="3">Not stored. Only the answer that was accepted is kept.</td>
+              </tr>
+              <tr>
+                <td>Your IP address</td>
+                <td>Security and rate limiting</td>
+                <td>Legitimate interest in keeping the game secure (Art. 6(1)(f))</td>
+                <td>
+                  Never stored by the game. Rate limits use a keyed hash of it that changes every day and expires within
+                  24 hours. Our host's logs keep IP addresses for no more than 30 days.
+                </td>
+              </tr>
+              <tr>
+                <td>Emails you send us</td>
+                <td>Answering you</td>
+                <td>Legal obligation (Art. 6(1)(c)) or legitimate interest (Art. 6(1)(f))</td>
+                <td>Deleted 12 months after your request is closed</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Daily statistics (how many players reached each round) are counts with no player ids, so they are not personal data.</p>
+
+        <h2>Cookies and storage on your device</h2>
+        <p>
+          We use exactly one cookie, <code>__Host-hp_pid</code>. It holds a random number, it is only sent to this site,
+          and it is strictly necessary for the game you asked for, so no consent banner is needed (ePrivacy Directive,
+          Article 5(3)). Your browser also keeps two settings you choose in local storage: sound on or off
+          (<code>hp_muted</code>) and calm motion (<code>hp_calm_motion</code>). They never leave your device. The app
+          files are cached on your device so the game loads fast; answers and scores are never cached.
+        </p>
+
+        <h2>What we never do</h2>
+        <ul>
+          <li>No advertising, tracking or social media cookies or pixels.</li>
+          <li>No third-party scripts, fonts or embeds. Everything is served from this site.</li>
+          <li>We never sell or share your data for marketing.</li>
+          <li>No profiling and no automated decisions with legal effect.</li>
+          <li>We never ask for your name, age, location or any sensitive data.</li>
+        </ul>
+
+        <h2>Your rights</h2>
+        <p>
+          You can access, correct, delete, restrict, export or object to the use of your data (GDPR Articles 15 to 21).
+          Most of this is self-service under <strong>Settings → Your data</strong> in the game:
+        </p>
+        <ul>
+          <li><strong>Download my data</strong> gives you a JSON file with everything stored about you.</li>
+          <li>
+            <strong>Delete my data</strong> removes your player, runs, league memberships and leaderboard entries
+            straight away. Database backups age out within 7 days.
+          </li>
+          <li>You can change or remove your display name at any time.</li>
+        </ul>
+        <p>For anything else, email %CONTACT_LINK%. You can also complain to your national data protection authority.</p>
+
+        <h2>Who processes data for us</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Company</th><th>Role</th><th>Where the data is</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Vercel Inc.</td><td>Hosting, content delivery, server functions, logs</td><td>Functions in the EU (Frankfurt); static files from a global network</td></tr>
+              <tr><td>Neon Inc.</td><td>Database</td><td>EU (Frankfurt)</td></tr>
+              <tr><td>Upstash Inc.</td><td>Rate-limit counters</td><td>EU (Frankfurt)</td></tr>
+              <tr><td>Proton AG</td><td>Our contact email</td><td>Switzerland (EU adequacy decision)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Each has a data processing agreement under GDPR Article 28. Vercel, Neon and Upstash are US companies; transfers
+          are covered by the EU-US Data Privacy Framework where the company is certified, and by Standard Contractual
+          Clauses otherwise.
+        </p>
+
+        <h2>Children</h2>
+        <p>
+          Hot Potato does not ask for age and collects nothing that identifies you. Display names are filtered, and there
+          is no chat between players.
+        </p>
+
+        <h2>Security</h2>
+        <p>
+          Everything is sent over HTTPS, answers are checked on our servers, and access to the database is limited. To
+          report a security problem, see <a href="/.well-known/security.txt">security.txt</a> or email %CONTACT_LINK%.
+        </p>
+
+        <h2>Changes</h2>
+        <p>
+          If this policy changes, we update this page and the date at the top. The full history is public in the game's
+          source code repository.
+        </p>
+      </main>
+    </div>
+    <script type="module" src="/src/client/page.ts"></script>
+  </body>
+</html>
