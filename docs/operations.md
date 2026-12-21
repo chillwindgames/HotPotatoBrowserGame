@@ -57,6 +57,21 @@ A passing full check closes the issue by itself.
 
 If an incident needs evidence for longer than a day, save only the lines that matter, privately, and delete them when it is closed.
 
+## Database access
+
+The game, the workflows and nobody else use the database, all as the owner role. Keep Neon's **Data API**, **Auth** and other extra services off: each is another way in, and none is used. To check, open the project in the Neon console, then **Postgres database**, **Data API**, **Settings**. Migration `004_lock_tables.sql` closes the tables to other roles even if the Data API is switched on. A new table needs `enable row level security` in its migration; a test fails without it.
+
+## Data requests by email
+
+Answer within one month (GDPR Article 12(3)). Never ask for an identity document: the game has nothing to compare it with.
+
+1. **They still have the browser they played in.** Point them to Settings, Your data. It does everything at once.
+2. **They have lost the cookie.** A player name is not proof: it is public on the leaderboard, and so is a challenge link. Ask for something only the player knows, such as the answers they gave on a certain day, and compare it with `run.rounds`.
+   - It matches: export or delete that one player in the Neon SQL editor. `delete from player where id = '...'` also removes the runs.
+   - It does not match, or they remember nothing: say that we cannot tell which data is theirs (Article 11(2)) and that it is deleted 13 months after they last played.
+3. **An objection** (Article 21) to the too-fast mark or the rate limits: explain what they are for. If there is no good reason to refuse, delete the data or clear the mark.
+4. **Afterwards,** keep the emails for 12 months from closing, then delete them.
+
 ## Personal data breach
 
 A breach is any loss, leak or unauthorised change of player data, for example a leaked database address.

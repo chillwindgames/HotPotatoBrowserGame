@@ -227,6 +227,8 @@ Redis keys: `lb:global:{date}` and `lb:league:{id}:{date}` (sorted sets), `rl:{s
 
 Database migrations are versioned in this repository and run in continuous integration.
 
+Only the owner role can use the tables: row-level security is on with no policies, so any other role sees nothing (`db/migrations/004_lock_tables.sql`). This keeps Neon's Data API out even if it is switched on.
+
 *As built* (`db/migrations/001_initial.sql`):
 
 - `category.rejects` holds the known wrong guesses (section 7), and `answer.position` keeps each category's answers in the order the editor wrote them (`db/migrations/003_ladder_content.sql`).
@@ -258,7 +260,7 @@ The controller is Lauri Törmä, a private person who runs Spudfuse under the na
 | Random player id (cookie) | One run per day, streaks, leaderboard entry | Performance of the service the player requests (Art. 6(1)(b)) | Until deleted by the player, or 13 months after the last run is started |
 | Guess count and any open "did you mean" suggestion in the current round, and the result of the last answer (runs from before 22 December 2026 may hold the whole last reply) | Guess limit, resuming a run, safe retries | Art. 6(1)(b) | Part of the run, same as the player id |
 | Rate-limit counters that use the player id | Preventing automated guessing | Legitimate interest in a fair and secure game (Art. 6(1)(f)) | In Redis, at most one hour |
-| Runs, round times and scores | Scoring, leaderboards, streaks, stats | Art. 6(1)(b) | Same as the player id |
+| Runs, round times and scores | Scoring, leaderboards, streaks, stats | Art. 6(1)(b) | 13 months after the run (also for people who still play), or until deleted by the player |
 | Random player name, given by the game | Leaderboards and challenge links | Art. 6(1)(b) | Same as the player id |
 | Typed wrong answers | Not stored. Only the accepted answer is saved. | None needed | Not stored |
 | IP address | Security, rate limiting, abuse prevention | Legitimate interest in keeping the service secure (Art. 6(1)(f)) | Never stored by the game. Rate-limit keys use a keyed hash of the address that changes every day and expire within an hour. Hosting logs keep it for no more than 30 days. The hosting dashboard shows them for one day (section 13.3). |
@@ -285,8 +287,10 @@ Product analytics, if added, will be cookieless and aggregated (for example Verc
 Players can use all GDPR rights: access (Art. 15), rectification (Art. 16), erasure (Art. 17), restriction (Art. 18), portability (Art. 20) and objection (Art. 21). Most of these are self-service in the game's **Settings → Your data** screen:
 
 - **Download my data:** a JSON file of everything stored about the player (`GET /api/me`).
-- **Delete my data:** removes the player, runs and leaderboard entries immediately (`DELETE /api/me`). Backups age out within 7 days.
+- **Delete my data:** removes the player, runs and leaderboard entries from the database immediately (`DELETE /api/me`). Cached copies of the leaderboard or a challenge link can last about six minutes. Backups age out within 7 days.
 - **Rectification:** the player name is random and holds nothing about the person; a player who wants a new one can delete their data and play again.
+
+Requests by email, including from people who have lost their cookie (Article 11), follow [`docs/operations.md`](docs/operations.md#data-requests-by-email).
 
 Anything else can be requested at chillwindgames@proton.me. Players can also complain to their national data protection authority.
 

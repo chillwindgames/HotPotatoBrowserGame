@@ -554,9 +554,9 @@ route(
     const published = await deps.store.publishLadders(today);
     const cutoff = new Date(`${today}T00:00:00Z`);
     cutoff.setUTCMonth(cutoff.getUTCMonth() - RETENTION_MONTHS);
-    const purged = await deps.store.purgeInactive(cutoff.toISOString().slice(0, 10));
+    const purged = await deps.store.purgeOld(cutoff.toISOString().slice(0, 10));
     const tomorrow = await deps.store.getLadder(addDays(today, 1));
-    const result = { published, purged, tomorrowReady: tomorrow !== null };
+    const result = { published, purged: purged.players, purgedRuns: purged.runs, tomorrowReady: tomorrow !== null };
     log(result.tomorrowReady ? "info" : "error", "daily_job", result);
     return json(result);
   },
