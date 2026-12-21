@@ -29,6 +29,15 @@ test("pages are served with strict security headers", async ({ request }) => {
   }
 });
 
+test("hashed files are cached for a year, and a missing one is not remembered", async ({ request }) => {
+  const html = await (await request.get("/")).text();
+  const script = /\/assets\/main-[^"]+\.js/.exec(html)![0];
+  expect((await request.get(script)).headers()["cache-control"]).toContain("immutable");
+  const missing = await request.get("/assets/gone-12345678.js");
+  expect(missing.status()).toBe(404);
+  expect(missing.headers()["cache-control"]).toBe("public, max-age=0, must-revalidate");
+});
+
 test("security.txt is published", async ({ request }) => {
   const res = await request.get("/.well-known/security.txt");
   expect(res.status()).toBe(200);
