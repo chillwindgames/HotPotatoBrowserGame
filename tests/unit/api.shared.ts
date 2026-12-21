@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Store } from "../../src/server/store.ts";
-import { FIRST_ROUND_DELAY_MS, FUSE_MS, NETWORK_GRACE_MS, PERFECT_DAY_BONUS, roundPoints } from "../../src/shared/rules.ts";
+import { FIRST_ROUND_DELAY_MS, FUSE_MS, NETWORK_GRACE_MS, roundPoints, SCORING_V1 } from "../../src/shared/rules.ts";
 import { Api, Client, ORIGIN } from "./api-harness.ts";
 import { ANSWERS, DATE, ladder, rawLadder, T0 } from "./helpers.ts";
 
@@ -95,9 +95,9 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         await c.start();
         await api.at(c, 2500);
         const res = await c.answer(1, "zorble berry");
-        expect(res.body).toMatchObject({ outcome: "correct", points: roundPoints(1, 2500) });
+        expect(res.body).toMatchObject({ outcome: "correct", points: roundPoints(SCORING_V1, 1, 2500) });
         expect(res.body.run.current).toMatchObject({ round: 2, title: ladder.categories[1]!.title });
-        expect(res.body.run.score).toBe(roundPoints(1, 2500));
+        expect(res.body.run.score).toBe(roundPoints(SCORING_V1, 1, 2500));
       });
 
       it("rejects wrong answers without revealing anything", async () => {
@@ -120,7 +120,7 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         expect(near.body.run.pending).toEqual({ suggestion: "Plimmet" });
         await api.at(c, 2000);
         const ok = await c.confirm(1, true);
-        expect(ok.body).toMatchObject({ outcome: "correct", points: roundPoints(1, 2000) });
+        expect(ok.body).toMatchObject({ outcome: "correct", points: roundPoints(SCORING_V1, 1, 2000) });
       });
 
       it("treats a listed wrong guess as wrong, not as a near miss, after a store round trip", async () => {
@@ -178,7 +178,7 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         const first = await c.post("/api/run/answer", body);
         const second = await c.post("/api/run/answer", body);
         expect(second.body).toEqual(first.body);
-        expect(second.body.run.score).toBe(roundPoints(1, 1000));
+        expect(second.body.run.score).toBe(roundPoints(SCORING_V1, 1, 1000));
         const state = await c.get("/api/run/state");
         expect(state.body.run.rounds).toHaveLength(1);
       });
@@ -191,7 +191,7 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         await c.post("/api/run/answer", { round: 1, text: "Zorbleberry", requestId });
         const id = c.cookie!.split("=")[1]!;
         const { run } = await store.getPlayerAndRun(id, DATE);
-        expect(run!.lastRequest).toEqual({ id: requestId, outcome: { outcome: "correct", points: roundPoints(1, 1000) } });
+        expect(run!.lastRequest).toEqual({ id: requestId, outcome: { outcome: "correct", points: roundPoints(SCORING_V1, 1, 1000) } });
       });
 
       it("still replays a whole response stored by the previous version", async () => {
@@ -243,7 +243,7 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         const run = state.body.run;
         expect(run.status).toBe("perfect");
         const expected =
-          Array.from({ length: 10 }, (_, i) => roundPoints(i + 1, 3000)).reduce((a, b) => a + b) + PERFECT_DAY_BONUS;
+          Array.from({ length: 10 }, (_, i) => roundPoints(SCORING_V1, i + 1, 3000)).reduce((a, b) => a + b) + SCORING_V1.perfectBonus;
         expect(run.score).toBe(expected);
         expect(run.result).toMatchObject({ reachedRound: 10, perfect: true, rank: { rank: 1, total: 1, percentile: 100 } });
         expect(run.result.reveal).toHaveLength(10);
@@ -301,7 +301,7 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         const res = await a.get("/api/leaderboard");
         expect(res.headers.get("cache-control")).toMatch(/s-maxage=30/);
         expect(res.body.entries).toEqual([
-          { rank: 1, name: "Lucky Spud 4242", score: roundPoints(1, 2000) + roundPoints(2, 2000), round: 3, perfect: false },
+          { rank: 1, name: "Lucky Spud 4242", score: roundPoints(SCORING_V1, 1, 2000) + roundPoints(SCORING_V1, 2, 2000), round: 3, perfect: false },
         ]);
         expect(JSON.stringify(res.body)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/);
       });

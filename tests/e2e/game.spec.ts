@@ -19,6 +19,14 @@ test("a perfect day: all 10 rounds, the result, the share text and the leaderboa
   expect(share).not.toContain("Sample");
   expect(share).not.toContain(answerFor(1));
 
+  // The score parts add up to the score, whichever scoring the day uses.
+  await expect(page.locator(".score-parts li")).toHaveCount(3);
+  const num = (text: string) => Number(text.replace(/[^0-9]/g, ""));
+  const parts = (await page.locator(".score-parts strong").allInnerTexts()).map(num);
+  await expect
+    .poll(async () => num(await page.locator(".final-score span").first().innerText()))
+    .toBe(parts.reduce((x, y) => x + y, 0));
+
   // The reveal shows what the player said.
   await expect(page.locator(".reveal-list > li")).toHaveCount(10);
   await expect(page.locator(".reveal-list")).toContainText(answerFor(10));
@@ -173,13 +181,14 @@ for (const theme of ["dark", "light"] as const) {
     if (theme === "light") await page.addInitScript(() => localStorage.setItem("hp_theme", "light"));
     await startRun(page);
     await waitForRound(page, 1);
+    await expect(page.locator(".worth")).toContainText("speed");
     const live = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
     expect(live.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
   });
 }
 
-test("a challenge link shows who to beat", async ({ page, browser }) => {
-  test.setTimeout(90_000);
+test("a challenge link shows who to beat, and the result says who won", async ({ page, browser }) => {
+  test.setTimeout(120_000);
   await startRun(page);
   await clearRounds(page, 1, 1);
   await waitForRound(page, 2);
@@ -191,5 +200,9 @@ test("a challenge link shows who to beat", async ({ page, browser }) => {
   await freshPlayer(friend);
   await friend.goto(url);
   await expect(friend.locator("main")).toContainText("reached round 2");
+  // Beating the challenger is called out on the result.
+  await friend.getByRole("button", { name: "Light the fuse" }).click();
+  await clearRounds(friend, 1, 2);
+  await expect(friend.locator(".challenge-banner")).toContainText("You beat", { timeout: 40_000 });
   await friend.context().close();
 });

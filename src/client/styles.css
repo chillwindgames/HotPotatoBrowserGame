@@ -599,7 +599,8 @@ input:not([type]) {
   border: 3px solid var(--line);
   border-radius: var(--wobble);
   box-shadow: var(--shadow);
-  padding: 10px 14px 12px;
+  padding: 10px 14px 14px;
+  position: relative;
   transform: rotate(-0.8deg);
 }
 .round-label {
@@ -639,6 +640,24 @@ input:not([type]) {
     transform: translateY(-14px) scale(0.92);
     opacity: 0;
   }
+}
+
+/* What the round is worth right now: a sticker on the card's bottom edge, so it takes no room of its own. */
+.worth {
+  position: absolute;
+  right: 14px;
+  bottom: -17px;
+  margin: 0;
+  padding: 1px 10px 2px;
+  background: var(--butter);
+  color: var(--on-accent);
+  border: 2px solid var(--outline);
+  border-radius: var(--wobble-2);
+  font-weight: 700;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: rotate(1.8deg);
 }
 
 .potato-wrap {
@@ -851,6 +870,81 @@ input:not([type]) {
   font-size: 1rem;
 }
 
+.score-parts {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 16px;
+  margin: 0 0 4px;
+  padding: 0;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.score-parts strong {
+  color: var(--ink);
+}
+
+/* Where today's runs ended: one column per round, plus one for perfect days. */
+.where-killer {
+  font-weight: 600;
+  margin: 0 0 10px;
+}
+.where-bars {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(11, 1fr);
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+}
+.where-bars li {
+  min-width: 0;
+  font-size: 0.8rem;
+}
+.where-plot {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 104px;
+  padding-top: 18px;
+  border-bottom: 2px solid var(--ink-soft);
+}
+.where-pct {
+  font-size: 0.7rem;
+  line-height: 16px;
+  margin-top: -16px;
+  color: var(--ink-soft);
+}
+@media (max-width: 360px) {
+  /* Narrow columns: only the player's own and the tallest keep their number. */
+  .where-pct:not(.key) {
+    visibility: hidden;
+  }
+}
+.where-bar {
+  display: block;
+  width: 70%;
+  margin: 0 auto;
+  background: var(--potato);
+  border-radius: 4px 4px 0 0;
+}
+.where-bars .you .where-bar {
+  background: var(--fuse);
+}
+.where-label,
+.where-you {
+  display: block;
+  line-height: 1.3;
+}
+.where-you {
+  min-height: 1.3em;
+}
+.where-bars .you .where-label,
+.where-you {
+  font-weight: 700;
+}
+
 .stats-row {
   display: grid;
   grid-template-columns: 1.6fr 1fr 1fr 1fr;
@@ -961,6 +1055,19 @@ input:not([type]) {
 }
 .board-list .reached {
   color: var(--ink-soft);
+}
+
+@media (max-width: 360px) {
+  .board-list li {
+    grid-template-columns: 1.4em 1fr auto auto;
+    gap: 6px;
+  }
+  .board-list .name {
+    white-space: normal;
+  }
+}
+.board .btn {
+  margin-top: 12px;
 }
 
 .player-name {
@@ -1107,6 +1214,10 @@ input:not([type]) {
 }
 /* Very little room (keyboard open in landscape, or 400% zoom): the words matter most. */
 .tiny-screen .game .potato-wrap {
+  display: none;
+}
+/* No drawing area to overlap here, so the sticker would cover the answer bar. */
+.tiny-screen .worth {
   display: none;
 }
 .tiny-screen .game .fuse {
