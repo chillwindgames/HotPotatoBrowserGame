@@ -34,18 +34,62 @@ export function fuseMs(round: number): number {
  */
 export const NETWORK_GRACE_MS = 1_500;
 
-/** Network delay the speed bonus forgives, so a slow connection is not punished for small delays. */
-export const LATENCY_ALLOWANCE_MS = 250;
-
 /** Pause before round 1 starts, so the player can read "Round 1". */
 export const FIRST_ROUND_DELAY_MS = 2_000;
 
 /** Pause between a correct answer and the next round's fuse lighting (the toss animation). */
 export const BETWEEN_ROUNDS_MS = 1_800;
 
-export const BASE_POINTS = 100;
-export const MAX_SPEED_BONUS = 100;
-export const PERFECT_DAY_BONUS = 500;
+/** How a day is scored: (base + speed bonus) x round number, plus a bonus for clearing every round. */
+export interface Scoring {
+  /** Points for clearing a round, before multiplying by the round number. */
+  base: number;
+  /** The most the speed bonus adds to `base`, before multiplying by the round number. */
+  maxSpeed: number;
+  /** Time at the start of each fuse that costs no speed bonus. */
+  freeMs: number;
+  /** true: the bonus reaches zero exactly when the fuse burns out. false: `freeMs` later (launch behaviour). */
+  zeroAtFuseEnd: boolean;
+  /** A confirmed near miss is timed from when it was typed, not from the confirmation. */
+  nearMissKeepsTime: boolean;
+  perfectBonus: number;
+}
+
+/** Launch scoring. Still used for puzzles before SCORING_V2_FROM. */
+export const SCORING_V1: Scoring = {
+  base: 100,
+  maxSpeed: 100,
+  freeMs: 250,
+  zeroAtFuseEnd: false,
+  nearMissKeepsTime: false,
+  perfectBonus: 500,
+};
+
+/**
+ * Survival first. The speed bonus is at most 20% of the base, which is small enough
+ * that clearing one more round always beats any amount of speed (see rules.test.ts).
+ * A flawless day is exactly 15,000 points.
+ */
+export const SCORING_V2: Scoring = {
+  base: 200,
+  maxSpeed: 40,
+  freeMs: 2_000,
+  zeroAtFuseEnd: true,
+  nearMissKeepsTime: true,
+  perfectBonus: 1_800,
+};
+
+/**
+ * First puzzle date (UTC) scored with SCORING_V2. Scoring depends only on a run's
+ * puzzle date, never on when the code was deployed, so everyone on one day's
+ * leaderboard is scored the same way. Any later scoring change needs a new version
+ * and a future date here.
+ */
+export const SCORING_V2_FROM = "2026-12-23";
+
+export function scoringFor(date: string): Scoring {
+  return date >= SCORING_V2_FROM ? SCORING_V2 : SCORING_V1;
+}
 
 /** The most answers one player may submit in a single round. Bounds answer scraping. */
 export const MAX_ATTEMPTS_PER_ROUND = 25;
@@ -59,19 +103,58 @@ export const EPOCH_DATE = "2026-12-21";
 /** Speed bands for the share card, by share of the fuse left when answered. */
 export type SpeedBand = "fast" | "steady" | "close";
 
-/** Speed bonus for answering after `elapsedMs` of a `fuse`-long fuse: a share of MAX_SPEED_BONUS. */
-export function speedBonus(elapsedMs: number, fuse: number = FUSE_MS): number {
-  const effective = Math.max(0, elapsedMs - LATENCY_ALLOWANCE_MS);
-  const left = Math.min(1, Math.max(0, (fuse - effective) / fuse));
-  return Math.round(MAX_SPEED_BONUS * left);
+/** Share of the speed bonus left after `elapsedMs` of a `fuse`-long fuse, 0..1. */
+function speedShare(scoring: Scoring, elapsedMs: number, fuse: number): number {
+  const span = scoring.zeroAtFuseEnd ? fuse - scoring.freeMs : fuse;
+  const used = Math.max(0, elapsedMs - scoring.freeMs);
+  return Math.min(1, Math.max(0, (span - used) / span));
 }
 
-/** Points for clearing `round` (1-based) after `elapsedMs` of fuse. */
-export function roundPoints(round: number, elapsedMs: number): number {
+function checkRound(round: number): void {
   if (!Number.isInteger(round) || round < 1 || round > ROUNDS) {
     throw new RangeError(`round must be 1..${ROUNDS}`);
   }
-  return (BASE_POINTS + speedBonus(elapsedMs, fuseMs(round))) * round;
+}
+
+/** Points for clearing `round` (1-based), without the speed bonus. */
+export function basePoints(scoring: Scoring, round: number): number {
+  checkRound(round);
+  return scoring.base * round;
+}
+
+/** Speed bonus points for clearing `round` after `elapsedMs` of its fuse. */
+export function speedPoints(scoring: Scoring, round: number, elapsedMs: number): number {
+  checkRound(round);
+  const bonus = scoring.maxSpeed * speedShare(scoring, elapsedMs, fuseMs(round));
+  // Launch scoring rounded before multiplying; rounding last gives finer steps and fewer ties.
+  return scoring === SCORING_V1 ? Math.round(bonus) * round : Math.round(bonus * round);
+}
+
+/** All points for clearing `round` after `elapsedMs` of its fuse. */
+export function roundPoints(scoring: Scoring, round: number, elapsedMs: number): number {
+  return basePoints(scoring, round) + speedPoints(scoring, round, elapsedMs);
+}
+
+/** Where a run's points came from. The three parts add up to its score. */
+export interface ScoreParts {
+  rounds: number;
+  speed: number;
+  perfect: number;
+}
+
+export function scoreParts(
+  scoring: Scoring,
+  cleared: readonly { round: number; points: number }[],
+  perfect: boolean,
+): ScoreParts {
+  let rounds = 0;
+  let speed = 0;
+  for (const c of cleared) {
+    const base = basePoints(scoring, c.round);
+    rounds += base;
+    speed += c.points - base;
+  }
+  return { rounds, speed, perfect: perfect ? scoring.perfectBonus : 0 };
 }
 
 export function speedBand(elapsedMs: number, fuse: number = FUSE_MS): SpeedBand {
@@ -82,8 +165,8 @@ export function speedBand(elapsedMs: number, fuse: number = FUSE_MS): SpeedBand 
 }
 
 /** The highest score possible in one day. */
-export const MAX_SCORE =
-  Array.from({ length: ROUNDS }, (_, i) => (BASE_POINTS + MAX_SPEED_BONUS) * (i + 1)).reduce(
-    (a, b) => a + b,
-    0,
-  ) + PERFECT_DAY_BONUS;
+export function maxScore(scoring: Scoring): number {
+  let total = scoring.perfectBonus;
+  for (let r = 1; r <= ROUNDS; r++) total += (scoring.base + scoring.maxSpeed) * r;
+  return total;
+}

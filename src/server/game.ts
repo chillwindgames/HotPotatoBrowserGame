@@ -8,9 +8,9 @@ import {
   fuseMs,
   MAX_ATTEMPTS_PER_ROUND,
   NETWORK_GRACE_MS,
-  PERFECT_DAY_BONUS,
   ROUNDS,
   roundPoints,
+  scoringFor,
   speedBand,
 } from "../shared/rules.ts";
 import { puzzleNumber } from "../shared/dates.ts";
@@ -36,7 +36,8 @@ export interface RunRecord {
   roundStartedAt: number;
   score: number;
   rounds: StoredRound[];
-  pending: { round: number; canonical: string } | null;
+  /** A near miss waiting for confirmation. `at`: when it was typed (missing on rows from older code). */
+  pending: { round: number; canonical: string; at?: number } | null;
   attempts: number;
   /**
    * The last answer or confirmation, so a retried request gets the same outcome
@@ -127,16 +128,18 @@ export function settle(run: RunRecord, now: number): boolean {
   return false;
 }
 
-function clearRound(run: RunRecord, canonical: string, now: number): number {
-  const elapsed = Math.max(0, now - run.roundStartedAt);
-  const points = roundPoints(run.currentRound, Math.min(elapsed, fuseMs(run.currentRound)));
+/** `answeredAt` is when the accepted answer was typed; `now` is when it was accepted. */
+function clearRound(run: RunRecord, canonical: string, answeredAt: number, now: number): number {
+  const scoring = scoringFor(run.date);
+  const elapsed = Math.max(0, answeredAt - run.roundStartedAt);
+  const points = roundPoints(scoring, run.currentRound, Math.min(elapsed, fuseMs(run.currentRound)));
   run.rounds.push({ round: run.currentRound, answer: canonical, elapsedMs: elapsed, points });
   run.score += points;
   run.pending = null;
   run.attempts = 0;
   if (run.currentRound === ROUNDS) {
     run.status = "perfect";
-    run.score += PERFECT_DAY_BONUS;
+    run.score += scoring.perfectBonus;
     run.finishedAt = now;
     finish(run);
   } else {
@@ -178,9 +181,9 @@ export function submitAnswer(
   const result = matchAnswer(category.compiled, text);
   switch (result.kind) {
     case "correct":
-      return { outcome: "correct", points: clearRound(run, result.canonical, now) };
+      return { outcome: "correct", points: clearRound(run, result.canonical, now, now) };
     case "near_miss":
-      run.pending = { round: run.currentRound, canonical: result.canonical };
+      run.pending = { round: run.currentRound, canonical: result.canonical, at: now };
       return { outcome: "near_miss", suggestion: result.canonical };
     case "wrong":
       run.pending = null;
@@ -198,7 +201,9 @@ export function confirmSuggestion(run: RunRecord, round: number, accept: boolean
     run.pending = null;
     return { outcome: "wrong" };
   }
-  return { outcome: "correct", points: clearRound(run, pending.canonical, now) };
+  // The player knew the answer when they typed it, so checking the spelling costs no points.
+  const answeredAt = scoringFor(run.date).nearMissKeepsTime ? (pending.at ?? now) : now;
+  return { outcome: "correct", points: clearRound(run, pending.canonical, answeredAt, now) };
 }
 
 /**

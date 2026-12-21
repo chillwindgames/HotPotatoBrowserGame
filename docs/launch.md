@@ -47,7 +47,7 @@ To move ladders to other days, rename the files and change the `date` inside the
 1. Clear the ignored build step: **Settings**, then **Git**, then **Ignored Build Step**, set to automatic. This is the only change to Vercel settings.
 2. Redeploy `main` to production.
 3. Check that `https://hot-potato-pearl.vercel.app/api/health` answers, the security headers are present, a full run works on a phone and on a desktop, the leaderboard shows the random name, and the privacy page shows the contact address.
-4. If anything is wrong, use Instant Rollback in Vercel to go back to the previous production deployment. Before the first launch there was none, so the fix then was to set the ignored build step again.
+4. If anything is wrong, use Instant Rollback in Vercel to go back to the previous production deployment. Do not roll back to a version from before the survival-first scoring (README section 8) on or after 23 December 2026: it would score the rest of that day by the old rules. Fix forward instead. Before the first launch there was none, so the fix then was to set the ignored build step again.
 
 ## Before launch, also check
 

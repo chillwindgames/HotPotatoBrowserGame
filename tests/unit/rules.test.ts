@@ -1,17 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { addDays, gameDate, isIsoDate, msUntilNextDay, puzzleNumber } from "../../src/shared/dates.ts";
 import {
-  BASE_POINTS,
+  basePoints,
+  EPOCH_DATE,
   FUSE_MS,
   FUSE_TIERS,
   fuseMs,
-  LATENCY_ALLOWANCE_MS,
-  MAX_SCORE,
-  MAX_SPEED_BONUS,
-  PERFECT_DAY_BONUS,
+  maxScore,
+  ROUNDS,
   roundPoints,
+  scoreParts,
+  SCORING_V1,
+  SCORING_V2,
+  SCORING_V2_FROM,
+  scoringFor,
   speedBand,
-  speedBonus,
+  speedPoints,
 } from "../../src/shared/rules.ts";
 
 describe("fuse length", () => {
@@ -33,41 +37,84 @@ describe("fuse length", () => {
   });
 });
 
-describe("scoring", () => {
-  it("gives the full speed bonus within the latency allowance", () => {
-    expect(speedBonus(0)).toBe(MAX_SPEED_BONUS);
-    expect(speedBonus(LATENCY_ALLOWANCE_MS)).toBe(MAX_SPEED_BONUS);
+describe("scoring version", () => {
+  it("depends on the puzzle date alone and switches at a day boundary", () => {
+    expect(scoringFor(EPOCH_DATE)).toBe(SCORING_V1);
+    expect(scoringFor(addDays(SCORING_V2_FROM, -1))).toBe(SCORING_V1);
+    expect(scoringFor(SCORING_V2_FROM)).toBe(SCORING_V2);
+    expect(scoringFor("2027-06-01")).toBe(SCORING_V2);
+  });
+});
+
+describe("launch scoring", () => {
+  // Literal values, so days already on the leaderboard can never be rescored by accident.
+  it("keeps giving the points it gave at launch", () => {
+    expect(roundPoints(SCORING_V1, 1, 0)).toBe(200);
+    expect(roundPoints(SCORING_V1, 1, 250)).toBe(200);
+    expect(roundPoints(SCORING_V1, 1, 7_750)).toBe(150);
+    expect(roundPoints(SCORING_V1, 3, 1_234)).toBe(579);
+    expect(roundPoints(SCORING_V1, 4, 6_250)).toBe(600);
+    expect(roundPoints(SCORING_V1, 9, 4_250)).toBe(1_350);
+    expect(roundPoints(SCORING_V1, 10, 8_000)).toBe(1_030);
+    expect(roundPoints(SCORING_V1, 9, 60_000)).toBe(900);
+    expect(maxScore(SCORING_V1)).toBe(11_500);
+  });
+});
+
+describe("survival-first scoring", () => {
+  const s = SCORING_V2;
+
+  it("costs nothing to read the category first, then falls to zero as the fuse burns out", () => {
+    for (let r = 1; r <= ROUNDS; r++) {
+      const fuse = fuseMs(r);
+      expect(speedPoints(s, r, 0)).toBe(40 * r);
+      expect(speedPoints(s, r, s.freeMs)).toBe(40 * r);
+      expect(speedPoints(s, r, (s.freeMs + fuse) / 2)).toBe(20 * r);
+      expect(speedPoints(s, r, fuse)).toBe(0);
+      expect(speedPoints(s, r, fuse * 3)).toBe(0);
+      expect(roundPoints(s, r, fuse)).toBe(200 * r);
+    }
+    expect(speedPoints(s, 1, -500)).toBe(40);
   });
 
-  it("scales the bonus with time left and never goes negative", () => {
-    expect(speedBonus(FUSE_MS / 2 + LATENCY_ALLOWANCE_MS)).toBe(50);
-    expect(speedBonus(FUSE_MS + LATENCY_ALLOWANCE_MS)).toBe(0);
-    expect(speedBonus(FUSE_MS * 3)).toBe(0);
-    expect(speedBonus(-500)).toBe(MAX_SPEED_BONUS);
+  it("never pays more for a slower answer", () => {
+    for (let r = 1; r <= ROUNDS; r++) {
+      for (let ms = 100; ms <= fuseMs(r); ms += 100) expect(roundPoints(s, r, ms)).toBeLessThanOrEqual(roundPoints(s, r, ms - 100));
+    }
   });
 
-  it("multiplies by the round number", () => {
-    expect(roundPoints(1, 0)).toBe(BASE_POINTS + MAX_SPEED_BONUS);
-    expect(roundPoints(10, 0)).toBe((BASE_POINTS + MAX_SPEED_BONUS) * 10);
-    expect(roundPoints(6, FUSE_MS * 2)).toBe(BASE_POINTS * 6);
+  it("always puts a player who cleared more rounds ahead, however slow they were", () => {
+    const total = (rounds: number, pace: (r: number) => number) => {
+      let sum = rounds === ROUNDS ? s.perfectBonus : 0;
+      for (let r = 1; r <= rounds; r++) sum += roundPoints(s, r, pace(r));
+      return sum;
+    };
+    for (let n = 0; n < ROUNDS; n++) {
+      expect(total(n + 1, fuseMs), `${n + 1} slow rounds against ${n} instant ones`).toBeGreaterThan(total(n, () => 0));
+    }
   });
 
-  it("measures the speed bonus against that round's own fuse", () => {
-    // Half of round 9's 8 s fuse is a 50-point bonus, not the 73 it would be on a 15 s fuse.
-    expect(roundPoints(9, 4_000 + LATENCY_ALLOWANCE_MS)).toBe((BASE_POINTS + 50) * 9);
-    expect(roundPoints(4, 6_000 + LATENCY_ALLOWANCE_MS)).toBe((BASE_POINTS + 50) * 4);
-    // Round 9's fuse is out after 8 s: no bonus left.
-    expect(roundPoints(9, 8_000 + LATENCY_ALLOWANCE_MS)).toBe(BASE_POINTS * 9);
+  it("makes a flawless day 15,000 points", () => {
+    expect(maxScore(s)).toBe(15_000);
+  });
+});
+
+describe("score helpers", () => {
+  it("splits a score into rounds, speed and the perfect-day bonus", () => {
+    const cleared = [1, 2, 3].map((round) => ({ round, points: roundPoints(SCORING_V2, round, 5000) }));
+    const parts = scoreParts(SCORING_V2, cleared, false);
+    expect(parts.rounds).toBe(1200);
+    expect(parts.rounds + parts.speed).toBe(cleared.reduce((a, c) => a + c.points, 0));
+    expect(parts.perfect).toBe(0);
+    expect(scoreParts(SCORING_V1, [], true)).toEqual({ rounds: 0, speed: 0, perfect: 500 });
   });
 
   it("rejects rounds outside 1..10", () => {
-    expect(() => roundPoints(0, 0)).toThrow(RangeError);
-    expect(() => roundPoints(11, 0)).toThrow(RangeError);
-    expect(() => roundPoints(1.5, 0)).toThrow(RangeError);
-  });
-
-  it("knows the best possible day", () => {
-    expect(MAX_SCORE).toBe(200 * 55 + PERFECT_DAY_BONUS);
+    for (const r of [0, 11, 1.5]) {
+      expect(() => roundPoints(SCORING_V2, r, 0)).toThrow(RangeError);
+      expect(() => basePoints(SCORING_V2, r)).toThrow(RangeError);
+      expect(() => speedPoints(SCORING_V2, r, 0)).toThrow(RangeError);
+    }
   });
 
   it("puts answers into speed bands for the share card", () => {

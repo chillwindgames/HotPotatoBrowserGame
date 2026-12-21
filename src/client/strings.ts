@@ -1,3 +1,7 @@
+import type { Scoring } from "../shared/rules.ts";
+
+const num = (n: number) => n.toLocaleString("en-US");
+
 /** Every piece of UI text in one place, ready for translation. English at launch. */
 export const t = {
   appName: "Hot Potato",
@@ -10,6 +14,10 @@ export const t = {
     "Wrong answers just bounce off, so keep trying. Run out of fuse and the potato explodes.",
     "The rounds get harder. Clear all 10 to cool the potato. One run a day.",
   ],
+  howToScoring: (s: Scoring) =>
+    `Each round is worth more than the last: ${num(s.base)} points, then ${num(s.base * 2)}, then ${num(s.base * 3)}, up to ${num(s.base * 10)}. A quick answer adds up to ${Math.round((s.maxSpeed / s.base) * 100)}% more.${
+      s.maxSpeed * 5 <= s.base ? " Getting further always beats being faster." : ""
+    }`,
   howToTitle: "How to play",
   statsToday: (players: number) => (players === 1 ? "1 player today" : `${players.toLocaleString("en-US")} players today`),
   killer: (round: number, pct: number) => `${pct}% of finished runs blew up on round ${round}`,
@@ -32,6 +40,11 @@ export const t = {
   perfect: "You cooled the potato!",
   perfectSub: "All 10 rounds. A perfect day.",
   points: "pts",
+  speedNow: (n: number) => `+${num(n)} speed`,
+  correctPoints: (n: number) => `+${num(n)}`,
+  fromRounds: "for rounds",
+  fromSpeed: "for speed",
+  fromPerfect: "perfect day",
   share: "Share result",
   copied: "Copied! Paste it anywhere.",
   shareFailed: "Couldn't share. Select the text and copy it.",
@@ -41,12 +54,20 @@ export const t = {
   noAnswer: "No answer: the fuse ran out",
   more: (n: number) => `and ${n} more`,
   rank: (rank: number, total: number) => `#${rank.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}`,
-  percentile: (p: number, total: number) => (total === 1 ? "First to finish today!" : `Better than ${p}% of players`),
+  percentile: (p: number, total: number) => (total === 1 ? "First to finish today!" : p === 0 ? "Today's rank" : p === 100 ? "Top of the board!" : `Better than ${p}% of players`),
   flagged: "This run was too fast to be true, so it is kept off the leaderboard.",
   streak: "Day streak",
   best: "Best",
   perfectDays: "Perfect days",
   nextPotato: "Next potato in",
+  challengeWon: (name: string, by: string) => `You beat ${name} by ${by} points! Send it back.`,
+  challengeLost: (name: string, by: string) => `${name} stays ahead by ${by} points. Tomorrow's potato is another chance.`,
+  challengeTied: (name: string) => `A dead heat: you and ${name} have the same score!`,
+  whereTitle: "Where potatoes blew up",
+  whereYou: "You",
+  whereRound: (round: number, pct: number) => `Round ${round}: ${pct}% of finished runs`,
+  wherePerfect: (pct: number) => `All 10 rounds cleared: ${pct}% of finished runs`,
+  showMore: "Show more",
   leaderboard: "Today's top potatoes",
   noScores: "No finished runs yet. You could be first!",
   playingAs: "On the leaderboard you are",
@@ -68,7 +89,7 @@ export const t = {
   privacy: "Privacy",
   contact: __CONTACT_EMAIL__ ? `Questions about your data: ${__CONTACT_EMAIL__}` : "Questions about your data: see the privacy page.",
   close: "Close",
-  offline: "You seem to be offline. Retrying…",
+  offline: "You seem to be offline. Check your connection and throw it again.",
   error: "Something went wrong. Please try again.",
   noLadder: "Today's potato is still in the oven. Try again in a minute.",
   secondsLeft: (n: number) => `${n} seconds left`,
