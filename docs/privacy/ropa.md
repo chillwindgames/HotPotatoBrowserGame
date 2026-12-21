@@ -5,7 +5,7 @@ Last reviewed: 21 December 2026, after player-chosen names were replaced by rand
 
 ## Controller
 
-- **Controller:** the operator of Spudfuse (chillwindgames).
+- **Controller:** Lauri Törmä, a private person who runs Spudfuse under the name chillwindgames.
 - **Contact:** the privacy address in [README section 17](../../README.md#17-contact).
 - **Representative / DPO:** none required (no large-scale or special-category processing).
 
@@ -18,7 +18,7 @@ Last reviewed: 21 December 2026, after player-chosen names were replaced by rand
 | Purpose | Run the daily game: one run per player per day, server-side scoring, resuming a run, streaks. |
 | Legal basis | Art. 6(1)(b), the service the player asks for. The cookie is strictly necessary (ePrivacy Art. 5(3)). |
 | Data subjects | Players. |
-| Personal data | Random player id (UUID v4, in the `__Host-hp_pid` cookie); runs (date, status, rounds cleared, accepted answers, server times, score, a share code, the guess count and any open near-miss suggestion for the current round, the result of the last answer for safe retries (runs from before 22 December 2026 may hold the whole last reply)); streak counters; last-seen date. |
+| Personal data | Random player id (UUID v4, in the `__Host-hp_pid` cookie); runs (date, status, rounds cleared, accepted answers, server times, score, a share code, the guess count and any open near-miss suggestion for the current round, the result of the last answer for safe retries (runs from before 22 December 2026 may hold the whole last reply)); streak and perfect-day counters; first-played, last-played and last-seen dates; a mark on runs faster than a person can type (kept off the leaderboard, Art. 6(1)(f)). |
 | Not collected | Name, email, age, location, device ids, wrong guesses, IP addresses in the database. |
 | Recipients | Vercel (hosting), Neon (database). |
 | Transfers | Stored in the EU (Frankfurt). Providers are US companies: EU-US Data Privacy Framework or Standard Contractual Clauses. |
@@ -66,16 +66,19 @@ browser's local storage and are never sent to the server. No personal data is pr
 | Processor | Service | Location | Safeguards |
 | --- | --- | --- | --- |
 | Vercel Inc. | Hosting, CDN, functions (`fra1`), logs | EU for functions; global CDN for static files | DPA, DPF / SCCs |
-| Neon Inc. | Postgres | EU (Frankfurt, `aws-eu-central-1`) | DPA, SCCs |
+| Neon (Databricks, Inc.) | Postgres | EU (Frankfurt, `aws-eu-central-1`) | DPA, SCCs |
 | Upstash Inc. | Redis rate limits | EU (Frankfurt, `eu-central-1`) | DPA, SCCs |
 | Proton AG | Email | Switzerland | Adequacy decision |
 
 **Processor agreements (21 December 2026):** Vercel's data processing agreement covers customers on its Pro
 and Enterprise plans; the project has been on Pro since this date. Upstash's agreement is part of its terms
-of service. Neon's comes through its current terms (Databricks). Open: save a dated copy of all three.
+of service. Neon's is the Databricks agreement, which is part of the terms every Neon plan accepts by using it, Free
+included; Neon does not say whether buying through the Vercel Marketplace changes that. Open: save a dated copy of all three.
 
 ## Change log
 
+- 2026-12-21: streak dates and the too-fast mark written down; Neon's contracting company updated to Databricks, Inc.
+- 2026-12-21: controller named (Lauri Törmä, private person) here and on the privacy page, as GDPR Article 13(1)(a) requires.
 - 2026-12-21: monitoring added (error counts, redacted JSON logs, outside checks that send no player data); rate-limit counters keyed by player id, guess counts and stored replies written down; hosting moved to Vercel Pro so its data processing agreement applies.
 
 - 2026-12-21: first record, written with the first playable version.

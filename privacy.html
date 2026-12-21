@@ -23,8 +23,9 @@
 
         <h2>Who we are and how to reach us</h2>
         <p>
-          Spudfuse is run by chillwindgames, the data controller. For any question about your data, or to use any of
-          your rights, email %CONTACT_LINK%. We answer within one month.
+          Spudfuse is run by Lauri Törmä, a private person, under the name chillwindgames. Lauri Törmä is the data
+          controller, the person responsible for your data. For any question about it, or to use any of your rights,
+          email %CONTACT_LINK%. We answer within one month.
         </p>
 
         <h2>What we store, why, and for how long</h2>
@@ -42,11 +43,24 @@
               </tr>
               <tr>
                 <td>
-                  Your runs: date, round reached, accepted answers, answer times, score, how many guesses you made in the
-                  round, any open "did you mean" suggestion, and the result of your last answer
+                  Your runs: date, start and finish times, round reached, accepted answers, answer times, score, the code in
+                  your challenge link, how many guesses you made in the round, any open "did you mean" suggestion, and the
+                  result of your last answer
                 </td>
                 <td>Scoring, leaderboards, streaks, daily stats, and picking up again if your connection drops</td>
                 <td>Art. 6(1)(b)</td>
+                <td>Same as the player id</td>
+              </tr>
+              <tr>
+                <td>Your streaks, your number of perfect days, and the dates you first and last played</td>
+                <td>Showing your streak, and deleting players who have stopped playing</td>
+                <td>Art. 6(1)(b)</td>
+                <td>Same as the player id</td>
+              </tr>
+              <tr>
+                <td>A mark on a run whose answers came faster than a person can type</td>
+                <td>Keeping that run off the leaderboard. You can still see your score.</td>
+                <td>Legitimate interest in a fair game (Art. 6(1)(f))</td>
                 <td>Same as the player id</td>
               </tr>
               <tr>
@@ -89,6 +103,11 @@
         </p>
         <p>Daily statistics (how many players reached each round) are counts with no player ids, so they are not personal data.</p>
 
+        <p>
+          You don't have to give us any of this. Without the cookie, though, the game cannot tell which run is yours, so
+          you can look around but not play.
+        </p>
+
         <h2>Cookies and storage on your device</h2>
         <p>
           We use exactly one cookie, <code>__Host-hp_pid</code>. It holds a random number, it is only sent to this site,
@@ -98,6 +117,11 @@
           (<code>hp_muted</code>), calm motion (<code>hp_calm_motion</code>) and the light theme
           (<code>hp_theme</code>). They never leave your device. The app
           files are cached on your device so the game loads fast; answers and scores are never cached.
+        </p>
+        <p>
+          The player id is used only to run the game: one run a day, picking up a run, scores, streaks, the leaderboard and
+          stopping automated play. It is never used to contact you, to build a profile of you or to show you ads. We don't
+          follow you to other sites, so a "Do Not Track" or "Global Privacy Control" setting in your browser changes nothing here.
         </p>
 
         <h2>What we never do</h2>
@@ -120,6 +144,10 @@
             <strong>Delete my data</strong> removes your player, runs and leaderboard entries
             straight away. Database backups age out within 7 days.
           </li>
+          <li>
+            <strong>You can object</strong> at any time to what we do under "legitimate interest" in the table above. Email
+            us, and we stop unless we have a compelling reason, such as keeping the game secure.
+          </li>
           <li>Your player name is random and says nothing about you. If you want a new one, delete your data and play again.</li>
         </ul>
         <p>
@@ -127,7 +155,10 @@
           apart. To download or delete that data, open
           <a href="https://hot-potato-pearl.vercel.app/?stay=1">the old address</a> in the same browser and use the same settings.
         </p>
-        <p>For anything else, email %CONTACT_LINK%. You can also complain to your national data protection authority.</p>
+        <p>For anything else, email %CONTACT_LINK%. You can also complain to the data protection authority where you
+          live. In the EU and EEA, find yours on the
+          <a href="https://www.edpb.europa.eu/about-edpb/our-members_en">list of authorities</a>; in the UK it is the
+          <a href="https://ico.org.uk/make-a-complaint/">Information Commissioner's Office</a>.</p>
 
         <h2>Who processes data for us</h2>
         <div class="table-wrap" tabindex="0" role="region" aria-label="Service providers">
@@ -137,7 +168,7 @@
             </thead>
             <tbody>
               <tr><td>Vercel Inc.</td><td>Hosting, content delivery, server functions, logs</td><td>Functions in the EU (Frankfurt); static files from a global network</td></tr>
-              <tr><td>Neon Inc.</td><td>Database</td><td>EU (Frankfurt)</td></tr>
+              <tr><td>Neon (Databricks, Inc.)</td><td>Database</td><td>EU (Frankfurt)</td></tr>
               <tr><td>Upstash Inc.</td><td>Rate-limit counters</td><td>EU (Frankfurt)</td></tr>
               <tr><td>Proton AG</td><td>Our contact email</td><td>Switzerland (EU adequacy decision)</td></tr>
             </tbody>
@@ -146,13 +177,21 @@
         <p>
           Vercel, Neon and Upstash are US companies; transfers
           are covered by the EU-US Data Privacy Framework where the company is certified, and by Standard Contractual
-          Clauses otherwise.
+          Clauses otherwise. The terms are public: <a href="https://vercel.com/dpa">Vercel</a>,
+          <a href="https://www.databricks.com/legal/dpa">Neon (Databricks)</a> and
+          <a href="https://upstash.com/trust/dpa.pdf">Upstash</a>. You can also ask us for a copy.
         </p>
 
         <h2>Children</h2>
         <p>
-          Spudfuse does not ask for age and collects nothing that identifies you. You cannot type a name (the game picks a
-          random one), and there is no chat between players.
+          Anyone may play Spudfuse, and we don't ask how old you are. So everyone, child or adult, gets the same strong
+          privacy: no name, email or location is asked for, the game picks a random player name, players cannot write to
+          each other, and there are no ads and nothing to buy.
+        </p>
+        <p>
+          <strong>Parents and guardians:</strong> you can see or erase what the game holds under Settings → Your data, in
+          the browser your child plays in. If your child has sent us personal details, for example in an email, write to
+          %CONTACT_LINK% and we will delete them.
         </p>
 
         <h2>Security</h2>
@@ -163,8 +202,9 @@
 
         <h2>Changes</h2>
         <p>
-          If this policy changes, we update this page and the date at the top. The full history is public in the game's
-          source code repository.
+          If this policy changes, we update this page and the date at the top. If the change is important, for example a new
+          kind of data, a new purpose or a new company, a note in the game also says so for 30 days. The full history is
+          public in the game's source code repository.
         </p>
       </main>
     </div>

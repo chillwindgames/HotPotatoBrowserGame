@@ -116,6 +116,9 @@ test("after one visit the app opens offline, and no API response is ever stored"
 test("the privacy page explains the data and the rights", async ({ page }) => {
   const check = watchErrors(page);
   await page.goto("/privacy");
+  // GDPR Article 13(1)(a): the page must say who the controller is.
+  await expect(page.getByText("run by Lauri Törmä")).toBeVisible();
+  await expect(page.getByText("Parents and guardians:")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   const text = await page.locator("main").innerText();
   for (const word of ["cookie", "delete", "export", "Vercel", "Neon"]) expect(text.toLowerCase()).toContain(word.toLowerCase());

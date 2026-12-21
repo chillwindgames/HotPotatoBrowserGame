@@ -98,6 +98,7 @@ export const t = {
   fuseSeconds: (n: number) => `${n} s fuse`,
   announceCorrect: (points: number) => `Correct! Plus ${points} points.`,
   announceWrong: "Wrong answer, try again.",
+  policyNoteLink: "Read the privacy page",
   footerPrivacy: "Privacy",
   footerData: "Your data",
   footerSecurity: "Security",

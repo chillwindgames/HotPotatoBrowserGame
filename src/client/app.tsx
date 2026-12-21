@@ -4,6 +4,7 @@ import { api, ApiFailure } from "./api.ts";
 import { Game } from "./components/Game.tsx";
 import { Home } from "./components/Home.tsx";
 import { GearIcon, SpeakerIcon } from "./components/Icons.tsx";
+import { PolicyNote } from "./components/PolicyNote.tsx";
 import { Result } from "./components/Result.tsx";
 import { loadCalmMotion, MOTION_KEY, Settings } from "./components/Settings.tsx";
 import { isMuted, loadSoundPref, setMuted, sfx, unlockAudio } from "./sound.ts";
@@ -97,6 +98,8 @@ export function App() {
           <GearIcon />
         </button>
       </nav>
+
+      {(screen === "home" || screen === "result") && state && <PolicyNote today={state.date} />}
 
       {/* While loading, Home shows the same title and potato as index.html, so nothing flickers. */}
       {(screen === "loading" || (screen === "home" && state)) && (
