@@ -7,8 +7,7 @@ import "./styles.css";
 watchViewport();
 
 const root = document.getElementById("app")!;
-// The pre-rendered landing markup is replaced once the app is ready.
-root.textContent = "";
+// Preact takes over the pre-rendered landing markup in place, so the title and potato never blink.
 render(<App />, root);
 
 type ScriptUrlPolicy = { createScriptURL: (url: string) => string };

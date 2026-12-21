@@ -10,7 +10,7 @@
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="preload" as="image" href="/art/calm.webp" type="image/webp" />
+    <link rel="preload" as="image" href="/src/client/art/calm.webp" type="image/webp" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Hot Potato" />
     <meta property="og:description" content="10 categories. One fuse. Don't let it blow." />
@@ -22,13 +22,14 @@
   </head>
   <body>
     <div id="app">
-      <!-- Pre-rendered landing page: visible before any JavaScript runs. -->
+      <!-- Pre-rendered landing page: visible before any JavaScript runs. Keep it in step with Home.tsx, which takes over these elements. -->
       <div class="app">
         <main class="home">
           <div class="hero">
+            <p class="puzzle-no pending" aria-hidden="true">Potato #0</p>
             <h1 class="logo"><span class="logo-hot">Hot</span> <span class="logo-potato">Potato</span></h1>
             <p class="tagline">10 categories. One fuse. Don't let it blow.</p>
-            <div class="potato bob"><img class="on" src="/art/calm.webp" alt="A calm cartoon potato with a fuse on its head" width="260" height="260" /></div>
+            <div class="potato bob"><img class="on" src="/src/client/art/calm.webp" alt="A calm cartoon potato with a fuse on its head" width="260" height="260" /></div>
           </div>
           <noscript><p class="banner">Hot Potato needs JavaScript to check your answers against the fuse.</p></noscript>
         </main>
