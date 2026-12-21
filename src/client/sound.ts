@@ -137,7 +137,15 @@ export function startSizzle(heat: number): void {
 
 export function stopSizzle(): void {
   if (!sizzle || !ctx) return;
+  // Fade out, then end the loop: a silent loop would keep using the processor.
   sizzle.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+  sizzle.src.stop(ctx.currentTime + 0.4);
+  sizzle = null;
+}
+
+/** Puts the audio engine to sleep once a run is over. `unlockAudio` wakes it on the next tap. */
+export function restAudio(): void {
+  if (ctx?.state === "running") void ctx.suspend();
 }
 
 export function vibrate(pattern: number | number[]): void {

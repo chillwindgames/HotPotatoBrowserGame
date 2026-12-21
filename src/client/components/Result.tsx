@@ -4,6 +4,7 @@ import { msUntilNextDay } from "../../shared/dates.ts";
 import { formatPoints, shareText } from "../../shared/share.ts";
 import { ROUNDS, scoreParts, scoringFor } from "../../shared/rules.ts";
 import { api, serverNow } from "../api.ts";
+import explosion from "../art/explosion.webp";
 import { boardRows } from "../board.ts";
 import { t } from "../strings.ts";
 import { Potato } from "./Potato.tsx";
@@ -178,7 +179,7 @@ export function Result(props: {
         {result.perfect ? (
           <Potato mood="cooled" className="bob" size={240} />
         ) : (
-          <img class="result-boom" src="/art/explosion.webp" alt="" width={220} height={220} />
+          <img class="result-boom" src={explosion} alt="" width={220} height={220} />
         )}
         {result.perfect ? (
           <h1 class="result-title">{t.perfect}</h1>

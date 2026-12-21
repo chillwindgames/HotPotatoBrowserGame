@@ -2,7 +2,7 @@
  * The API test suite. It runs once against the in-memory store and once
  * against a real Postgres database (when TEST_DATABASE_URL is set).
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Store } from "../../src/server/store.ts";
 import { FIRST_ROUND_DELAY_MS, FUSE_MS, NETWORK_GRACE_MS, roundPoints, SCORING_V1 } from "../../src/shared/rules.ts";
 import { Api, Client, ORIGIN } from "./api-harness.ts";
@@ -181,6 +181,49 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         expect(second.body.run.score).toBe(roundPoints(SCORING_V1, 1, 1000));
         const state = await c.get("/api/run/state");
         expect(state.body.run.rounds).toHaveLength(1);
+      });
+
+      it("keeps only the outcome of the last request, not the whole response", async () => {
+        const c = api.client();
+        await c.start();
+        await api.at(c, 1000);
+        const requestId = crypto.randomUUID();
+        await c.post("/api/run/answer", { round: 1, text: "Zorbleberry", requestId });
+        const id = c.cookie!.split("=")[1]!;
+        const { run } = await store.getPlayerAndRun(id, DATE);
+        expect(run!.lastRequest).toEqual({ id: requestId, outcome: { outcome: "correct", points: roundPoints(SCORING_V1, 1, 1000) } });
+      });
+
+      it("still replays a whole response stored by the previous version", async () => {
+        const c = api.client();
+        await c.start();
+        await api.at(c, 1000);
+        const id = c.cookie!.split("=")[1]!;
+        const { run } = await store.getPlayerAndRun(id, DATE);
+        const requestId = crypto.randomUUID();
+        run!.lastRequest = { id: requestId, response: JSON.stringify({ outcome: "wrong", run: { score: 7 } }) };
+        expect(await store.saveRun(run!)).toBe(true);
+        const res = await c.post("/api/run/answer", { round: 1, text: "Zorbleberry", requestId });
+        expect(res.body).toEqual({ outcome: "wrong", run: { score: 7 } });
+      });
+
+      it("does not write to the database when a request changes nothing", async () => {
+        const c = api.client();
+        await c.start();
+        const id = c.cookie!.split("=")[1]!;
+        const before = (await store.getPlayerAndRun(id, DATE)).run!.version;
+        const res = await c.post("/api/run/timeout", { round: 1 });
+        expect(res.body.outcome).toBe("not_active");
+        expect((await store.getPlayerAndRun(id, DATE)).run!.version).toBe(before);
+      });
+
+      it("loads the ladder once when several requests arrive on a cold instance", async () => {
+        const players = [api.client("203.0.113.1"), api.client("203.0.113.2"), api.client("203.0.113.3")];
+        const load = vi.spyOn(store, "getLadder");
+        const results = await Promise.all(players.map((p) => p.start()));
+        expect(results.map((r) => r.status)).toEqual([201, 201, 201]);
+        expect(load).toHaveBeenCalledTimes(1);
+        load.mockRestore();
       });
 
       it("resumes mid-run after a reload", async () => {

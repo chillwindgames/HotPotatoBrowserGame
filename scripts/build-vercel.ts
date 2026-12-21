@@ -8,7 +8,7 @@
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "vite";
-import { ASSET_CACHE, PAGE_CACHE, SECURITY_HEADERS } from "../src/server/headers.ts";
+import { ASSET_CACHE, PAGE_CACHE, PAGE_CACHE_PATHS, SECURITY_HEADERS } from "../src/server/headers.ts";
 
 const root = join(import.meta.dirname, "..");
 const out = join(root, ".vercel", "output");
@@ -66,12 +66,13 @@ const config = {
   routes: [
     { src: "^/assets/(.*)$", headers: { "Cache-Control": ASSET_CACHE }, continue: true },
     { src: "^/sw\\.js$", headers: { "Cache-Control": "no-cache" }, continue: true },
-    { src: "^/(?!api/)(.*)$", headers: { "Cache-Control": PAGE_CACHE }, continue: true },
+    { src: PAGE_CACHE_PATHS, headers: { "Cache-Control": PAGE_CACHE }, continue: true },
     { src: "^/(.*)$", headers: SECURITY_HEADERS, continue: true },
     { src: "^/privacy/?$", dest: "/privacy.html" },
     { handle: "filesystem" },
     { src: "^/api(/.*)?$", dest: "/api" },
-    { src: "^/.*$", dest: "/index.html", status: 404 },
+    // A missing asset must not be remembered for a year, so the 404 page sets its own caching.
+    { src: "^/.*$", dest: "/index.html", status: 404, headers: { "Cache-Control": PAGE_CACHE } },
   ],
   // Publishes due ladders and enforces data retention. Hobby plan: once a day.
   crons: [{ path: "/api/cron/daily", schedule: "5 0 * * *" }],

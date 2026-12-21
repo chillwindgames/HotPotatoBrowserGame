@@ -39,7 +39,13 @@ export interface RunRecord {
   /** A near miss waiting for confirmation. `at`: when it was typed (missing on rows from older code). */
   pending: { round: number; canonical: string; at?: number } | null;
   attempts: number;
-  lastRequest: { id: string; response: string } | null;
+  /**
+   * The last answer or confirmation, so a retried request gets the same outcome
+   * without counting twice. Only the outcome is kept; the rest of the response
+   * is rebuilt from the run. (Rows written before 22 December 2026 have a whole
+   * `response` instead of an `outcome`.)
+   */
+  lastRequest: { id: string; outcome: Outcome } | { id: string; response: string } | null;
   shareCode: string;
   flagged: boolean;
   createdAt: number;
