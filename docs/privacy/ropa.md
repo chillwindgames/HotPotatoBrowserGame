@@ -5,7 +5,7 @@ Last reviewed: 21 December 2026, after player-chosen names were replaced by rand
 
 ## Controller
 
-- **Controller:** the operator of Spudfuse (chillwindgames).
+- **Controller:** Lauri Törmä, a private person who runs Spudfuse under the name chillwindgames.
 - **Contact:** the privacy address in [README section 17](../../README.md#17-contact).
 - **Representative / DPO:** none required (no large-scale or special-category processing).
 
@@ -76,6 +76,7 @@ of service. Neon's comes through its current terms (Databricks). Open: save a da
 
 ## Change log
 
+- 2026-12-21: controller named (Lauri Törmä, private person) here and on the privacy page, as GDPR Article 13(1)(a) requires.
 - 2026-12-21: monitoring added (error counts, redacted JSON logs, outside checks that send no player data); rate-limit counters keyed by player id, guess counts and stored replies written down; hosting moved to Vercel Pro so its data processing agreement applies.
 
 - 2026-12-21: first record, written with the first playable version.

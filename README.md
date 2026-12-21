@@ -249,7 +249,7 @@ Spudfuse is designed to collect as little as possible. Privacy by design and by 
 
 ### 11.1 Controller and contact
 
-The controller is the operator of Spudfuse (chillwindgames). For any question about personal data, or to use any of the rights below, email **chillwindgames@proton.me**. Requests are answered within one month (GDPR Article 12(3)).
+The controller is Lauri Törmä, a private person who runs Spudfuse under the name chillwindgames. For any question about personal data, or to use any of the rights below, email **chillwindgames@proton.me**. Requests are answered within one month (GDPR Article 12(3)).
 
 ### 11.2 What we store, why, and for how long
 
