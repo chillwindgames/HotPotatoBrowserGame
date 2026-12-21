@@ -22,6 +22,12 @@ Status: **planned**. No domain has been bought. The redirect from the old addres
 
 The catch: a domain at Cloudflare Registrar [must use Cloudflare's nameservers](https://developers.cloudflare.com/registrar/faq/). Leaving Cloudflare DNS means moving the domain to another registrar.
 
+### The free domain with Vercel Pro
+
+A paid Pro team can claim [one domain free for its first year](https://vercel.com/docs/domains/free-domain-with-pro). It covers 16 endings, including `.app`, `.dev`, `.live` and `.co`, but not `.day` or `.com`. Of the names below, `playhotpotato.app` and `hot-potato.app` have an eligible ending; Vercel's domain search shows **Free With Pro** if the offer applies. The choice is final, trials do not count, and renewal is at the normal price.
+
+It saves about $10 once, and the domain would then have no DNSSEC and share an account with the hosting. So the recommendation stays Cloudflare. If an `.app` name is preferred anyway, claiming it free is reasonable: use Vercel's DNS instead of step 3's Cloudflare DNS, adding the same CAA, MX and TXT records there. It can be moved to another registrar after 60 days.
+
 ### Why not Cloudflare's proxy
 
 - **It would break rate limiting.** Limits use the player's IP address from Vercel's `x-vercel-forwarded-for`. Behind a proxy, Vercel [overwrites it and does not pass on the original address](https://vercel.com/docs/headers/request-headers), so many players would share one Cloudflare address and one limit. Reading Cloudflare's `CF-Connecting-IP` instead would be unsafe on its own, because anyone could call the `vercel.app` address directly and fake it.
@@ -73,7 +79,8 @@ Add no AAAA record: Vercel does not support IPv6. Privacy and security email sta
 4. Check that link previews and `security.txt` show the new address.
 5. Check that `https://hot-potato-pearl.vercel.app/?stay=1` still opens the game, then add that link to the "Your rights" part of the privacy page for players who started before the move.
 6. The next day, check in Vercel's logs that the daily job ran.
-7. Update the address in this file, [`launch.md`](launch.md) and the repository's website field.
+7. If the **Monitor** workflow is in use, set the GitHub repository variable `SITE_URL` to the new address, so it checks the right site.
+8. Update the address in this file, [`launch.md`](launch.md) and the repository's website field.
 
 **To undo:** remove `SITE_URL` and redeploy. The redirect is temporary (307) so that browsers do not remember it. After a month without problems it can become permanent (308) in `src/server/old-address.ts`.
 
