@@ -440,7 +440,7 @@ Load tests check that the game behaves correctly under a spike, not only that it
 4. On merge, a job validates the files (schema, duplicate answers, alias clashes, difficulty order) and loads them into Postgres as approved.
 5. At midnight UTC the day's ladder is published.
 
-*As built:* the content repository is `chillwindgames/HotPotatoContent` (private). Its **Validate ladders** workflow runs this repository's validator on every pull request and also checks that each file is named after its date. Merging is the approval: **Load ladders** then runs `npm run content:load`, which loads every future ladder as approved in one transaction and leaves past days, and today once it has a ladder, untouched. It refuses sample ladders and two files for one day, and warns when fewer than 7 days are ready ahead. Migrations are applied by a separate, manual **Set up database** workflow. Both use the `DATABASE_URL` secret of the repository's `production` environment. Approved ladders are playable on their day even before the daily job marks them published. The launch steps are in [`docs/launch.md`](docs/launch.md).
+*As built:* the content repository is `chillwindgames/HotPotatoContent` (private). Its **Validate ladders** workflow runs this repository's validator on every pull request and also checks that each file is named after its date. Merging is the approval: **Load ladders** then runs `npm run content:load`, which loads every future ladder as approved in one transaction and leaves past days, and today once it has a ladder, untouched. The workflow passes `--prune`, so the files are the whole schedule: when files are renamed to new dates or removed, approved future days without a file are deleted in the same transaction. It refuses sample ladders and two files for one day, and warns when fewer than 7 days are ready ahead. Migrations are applied by a separate, manual **Set up database** workflow. Both use the `DATABASE_URL` secret of the repository's `production` environment. Approved ladders are playable on their day even before the daily job marks them published. The launch steps are in [`docs/launch.md`](docs/launch.md).
 
 ## 15. Cost
 
@@ -492,7 +492,7 @@ Without `DATABASE_URL` the API keeps everything in memory and serves the **fake*
 | `npm run build:vercel` | Also bundle the API and write `.vercel/output` (what Vercel deploys) |
 | `npm run preview` | Serve the production build with the production security headers on http://localhost:4173 |
 | `npm run content:validate -- <file>` | Validate a ladder file (schema, round order, difficulty, duplicate and clashing answers, rejects that are also answers) |
-| `npm run content:load -- [--dry-run] <files>` | Load ladder files into `DATABASE_URL` as approved (section 14). The content repository's workflow runs it; `--dry-run` only prints the plan. |
+| `npm run content:load -- [--dry-run] [--prune] <files>` | Load ladder files into `DATABASE_URL` as approved (section 14). The content repository's workflow runs it. `--dry-run` only prints the plan; `--prune` also deletes approved future ladders that no longer have a file. |
 | `npm run db:migrate` | Apply database migrations to `DATABASE_URL` |
 | `npm run db:seed-sample` | Load the fake ladder as approved for the next days. Refuses to run against production. |
 

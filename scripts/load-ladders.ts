@@ -1,10 +1,12 @@
 /**
  * Loads ladder files into the database as approved (README section 14).
  *
- * Usage: DATABASE_URL=... npm run content:load -- [--dry-run] ladders/*.json
+ * Usage: DATABASE_URL=... npm run content:load -- [--dry-run] [--prune] ladders/*.json
  *
  * --dry-run checks everything against the database and prints the plan
- * without writing. The database must have every migration applied first.
+ * without writing. --prune treats the files as the whole schedule and deletes
+ * approved future ladders that no longer have a file. The database must have
+ * every migration applied first.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { clientFor, MIGRATIONS_DIR, requireDatabaseUrl, sqlFor } from "./db.ts";
@@ -13,9 +15,10 @@ import { addDays, gameDate } from "../src/shared/dates.ts";
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
-const paths = args.filter((a) => a !== "--dry-run");
+const prune = args.includes("--prune");
+const paths = args.filter((a) => a !== "--dry-run" && a !== "--prune");
 if (paths.length === 0) {
-  console.error("Usage: DATABASE_URL=... npm run content:load -- [--dry-run] <ladder.json> [...]");
+  console.error("Usage: DATABASE_URL=... npm run content:load -- [--dry-run] [--prune] <ladder.json> [...]");
   process.exit(2);
 }
 
@@ -46,7 +49,9 @@ try {
   }
 
   const now = Date.now();
-  const result = dryRun ? { ...(await planLadders(sql, files, now)), loaded: [] as string[] } : await loadLadders(sql, files, now);
+  const result = dryRun
+    ? { ...(await planLadders(sql, files, now, { prune })), loaded: [] as string[] }
+    : await loadLadders(sql, files, now, { prune });
   for (const s of result.skipped) console.log(`${s.date}: skipped (${s.reason})`);
   if (result.errors.length > 0) {
     for (const e of result.errors) console.error(e);
@@ -55,8 +60,10 @@ try {
   }
   if (dryRun) {
     console.log(`Dry run: would load ${result.load.map((l) => l.date).join(", ") || "nothing"}.`);
+    if (result.remove.length) console.log(`Dry run: would remove (no file any more): ${result.remove.join(", ")}.`);
   } else {
     console.log(result.loaded.length ? `Loaded as approved: ${result.loaded.join(", ")}` : "Nothing new to load.");
+    if (result.remove.length) console.log(`Removed (no file any more): ${result.remove.join(", ")}`);
   }
   const ahead = await daysReadyAhead(sql, now);
   console.log(`Days ready after today: ${ahead}. The first day without a ladder is ${addDays(gameDate(now), ahead + 1)}.`);

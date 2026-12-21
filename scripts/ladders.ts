@@ -10,6 +10,9 @@
  *   alone and reported as skipped: players may already have played it.
  * - A future ladder is written as approved, replacing any earlier copy, so
  *   an edited file simply loads again.
+ * - With `prune`, the files are the whole schedule: an approved ladder for a
+ *   future day that no longer has a file (because files were renamed to new
+ *   dates, or removed) is deleted. Today's and published ladders never are.
  */
 import { gameDate } from "../src/shared/dates.ts";
 import { validateLadder, type Ladder } from "../src/server/content.ts";
@@ -25,12 +28,19 @@ export interface LadderPlan {
   load: Ladder[];
   /** Dates left alone, with the reason. */
   skipped: { date: string; reason: string }[];
+  /** Approved future ladders with no file any more, deleted when pruning. */
+  remove: string[];
   /** Problems that stop the whole load. */
   errors: string[];
 }
 
 /** Works out what loading these files would do, without writing anything. */
-export async function planLadders(sql: Sql, files: LadderFile[], now: number): Promise<LadderPlan> {
+export async function planLadders(
+  sql: Sql,
+  files: LadderFile[],
+  now: number,
+  options: { prune?: boolean } = {},
+): Promise<LadderPlan> {
   const errors: string[] = [];
   const valid: Ladder[] = [];
   const seen = new Map<string, string>();
@@ -73,18 +83,41 @@ export async function planLadders(sql: Sql, files: LadderFile[], now: number): P
     else if (l.date === today && status !== undefined) skipped.push({ date: l.date, reason: "today's ladder is already live" });
     else load.push(l);
   }
-  return { load, skipped, errors };
+
+  let remove: string[] = [];
+  if (options.prune && errors.length === 0) {
+    const rows = await sql.query(
+      `select to_char(date, 'YYYY-MM-DD') as date from ladder
+        where status = 'approved' and date > $1::date and not (date = any($2::date[]))
+        order by date`,
+      [today, valid.map((l) => l.date)],
+    );
+    remove = rows.map((r) => String(r.date));
+  }
+  return { load, skipped, remove, errors };
 }
 
 /**
  * Validates and loads ladders as approved, all or nothing. `sql` must be a
  * single connection (a pg Client, not a Pool) so the transaction holds.
  */
-export async function loadLadders(sql: Sql, files: LadderFile[], now: number): Promise<LadderPlan & { loaded: string[] }> {
-  const plan = await planLadders(sql, files, now);
-  if (plan.errors.length > 0 || plan.load.length === 0) return { ...plan, loaded: [] };
+export async function loadLadders(
+  sql: Sql,
+  files: LadderFile[],
+  now: number,
+  options: { prune?: boolean } = {},
+): Promise<LadderPlan & { loaded: string[] }> {
+  const plan = await planLadders(sql, files, now, options);
+  if (plan.errors.length > 0 || (plan.load.length === 0 && plan.remove.length === 0)) return { ...plan, loaded: [] };
   await sql.query("begin");
   try {
+    if (plan.remove.length > 0) {
+      // The same guards again, inside the transaction: only approved, future days.
+      await sql.query(`delete from ladder where status = 'approved' and date > $1::date and date = any($2::date[])`, [
+        gameDate(now),
+        plan.remove,
+      ]);
+    }
     const store = new PgStore(sql);
     for (const l of plan.load) await store.putLadder(l, "approved");
     await sql.query("commit");

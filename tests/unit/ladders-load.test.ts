@@ -145,6 +145,42 @@ if (!url) {
       expect(await status(addDays(DATE, 2))).toBeNull();
     });
 
+    it("with prune, removes approved future days that no longer have a file, and nothing else", async () => {
+      const yesterday = addDays(DATE, -1);
+      await store.putLadder(parsed(realLadder(yesterday)), "published");
+      await store.putLadder(parsed(realLadder(DATE)), "approved");
+      await loadLadders(sql, [1, 2, 3, 4].map((d) => realLadder(addDays(DATE, d))), T0);
+      await store.publishLadders(DATE);
+      // The files moved: days 1 and 2 stay, days 3 and 4 have no file any more, day 5 is new.
+      const files = [1, 2, 5].map((d) => realLadder(addDays(DATE, d)));
+
+      const plain = await planLadders(sql, files, T0);
+      expect(plain.remove).toEqual([]);
+      const dry = await planLadders(sql, files, T0, { prune: true });
+      expect(dry.remove).toEqual([addDays(DATE, 3), addDays(DATE, 4)]);
+      expect(await status(addDays(DATE, 3))).toBe("approved");
+
+      const result = await loadLadders(sql, files, T0, { prune: true });
+      expect(result.loaded).toEqual([1, 2, 5].map((d) => addDays(DATE, d)));
+      expect(result.remove).toEqual([addDays(DATE, 3), addDays(DATE, 4)]);
+      expect(await status(addDays(DATE, 3))).toBeNull();
+      expect(await status(addDays(DATE, 4))).toBeNull();
+      expect(await status(addDays(DATE, 5))).toBe("approved");
+      // Past and live days are never removed, even without a file.
+      expect(await status(yesterday)).toBe("published");
+      expect(await status(DATE)).toBe("published");
+    });
+
+    it("does not prune when any file is invalid", async () => {
+      await loadLadders(sql, [realLadder(addDays(DATE, 1)), realLadder(addDays(DATE, 2))], T0);
+      const bad = realLadder(addDays(DATE, 3), (l) => l.categories.pop());
+      const result = await loadLadders(sql, [bad], T0, { prune: true });
+      expect(result.errors.length).toBeGreaterThan(0);
+      expect(result.remove).toEqual([]);
+      expect(await status(addDays(DATE, 1))).toBe("approved");
+      expect(await status(addDays(DATE, 2))).toBe("approved");
+    });
+
     it("counts the days ready ahead without gaps", async () => {
       expect(await daysReadyAhead(sql, T0)).toBe(0);
       await loadLadders(sql, [1, 2, 3, 5].map((d) => realLadder(addDays(DATE, d))), T0);
