@@ -26,6 +26,8 @@ export const categorySchema = z.object({
   rule: text(300),
   difficulty: z.number().int().min(1).max(10),
   answers: z.array(answerSchema).min(1).max(2000),
+  /** Common wrong guesses close to a right answer. They are refused instead of offered as a near miss. */
+  rejects: z.array(text(80)).max(50).default([]),
 });
 
 export const ladderSchema = z.object({
@@ -64,7 +66,7 @@ export function validateLadder(input: unknown): { ok: true; ladder: Ladder } | {
       seen.add(a.canonical);
     }
     try {
-      compileCategory(c.answers);
+      compileCategory(c.answers, c.rejects);
     } catch (e) {
       if (e instanceof AnswerClashError) errors.push(`round ${c.round}: ${e.message}`);
       else throw e;
@@ -76,6 +78,6 @@ export function validateLadder(input: unknown): { ok: true; ladder: Ladder } | {
 export function compileLadder(ladder: Ladder): CompiledLadder {
   return {
     date: ladder.date,
-    categories: ladder.categories.map((c) => ({ ...c, compiled: compileCategory(c.answers) })),
+    categories: ladder.categories.map((c) => ({ ...c, compiled: compileCategory(c.answers, c.rejects) })),
   };
 }

@@ -55,6 +55,17 @@ npm run test:e2e
 
 A ladder is a JSON file with a `date` and exactly 10 `categories`. Each category has a
 `round` (1 to 10, in order), a `title`, an edge-case `rule` (at most 300 characters), a
-`difficulty` (1 to 10, never lower than the round before), and `answers`, each with a
-`canonical` spelling and optional `aliases`. Run `npm run content:validate -- path/to/file.json`
-to check the schema, duplicates and answers that would match each other after normalising.
+`difficulty` (1 to 10, never lower than the round before), `answers`, each with a
+`canonical` spelling and optional `aliases`, and optional `rejects`: common wrong guesses
+a letter or two from a right answer, which are refused instead of offered as a near miss.
+The rule is shown when the round starts, so it must never name an answer. Run
+`npm run content:validate -- path/to/file.json` to check the schema, duplicates, answers
+that would match each other after normalising, and rejects that are also answers.
+Real ladders are written and approved in the private content repository; see its README
+and [`docs/launch.md`](docs/launch.md).
+
+## Database migrations
+
+Migrations in `db/migrations/` only ever add things, so the running version keeps working
+while a new one deploys. Once the game is live, apply a new migration to production (the
+content repository's **Set up database** workflow) before merging the code that needs it.

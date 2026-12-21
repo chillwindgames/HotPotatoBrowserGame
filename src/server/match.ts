@@ -4,6 +4,11 @@
  * Every accepted answer and alias is reduced to a comparison key. A typed
  * answer is reduced the same way, then looked up exactly; failing that, the
  * closest key within a length-scaled edit distance becomes a near miss.
+ *
+ * A category can also list rejects: common wrong guesses that sit close to a
+ * right answer. A reject, or a typo that is at least as close to a reject as
+ * to any answer, is simply wrong, so the game never offers "Did you mean ...?"
+ * to someone who typed a different, wrong thing on purpose.
  */
 
 export interface AnswerEntry {
@@ -17,6 +22,8 @@ export interface CompiledCategory {
   /** all keys, for typo search */
   readonly keys: readonly string[];
   readonly canonicals: readonly string[];
+  /** comparison keys of known wrong guesses that must never become a near miss */
+  readonly rejects: ReadonlySet<string>;
 }
 
 export type MatchResult =
@@ -196,7 +203,7 @@ export function allowedTypos(keyLength: number): number {
 
 export class AnswerClashError extends Error {}
 
-export function compileCategory(answers: readonly AnswerEntry[]): CompiledCategory {
+export function compileCategory(answers: readonly AnswerEntry[], rejects: readonly string[] = []): CompiledCategory {
   const exact = new Map<string, string>();
   const canonicals: string[] = [];
   for (const a of answers) {
@@ -211,7 +218,15 @@ export function compileCategory(answers: readonly AnswerEntry[]): CompiledCatego
       exact.set(key, a.canonical);
     }
   }
-  return { exact, keys: [...exact.keys()], canonicals };
+  const rejectKeys = new Set<string>();
+  for (const r of rejects) {
+    const key = answerKey(r);
+    if (key === "") throw new AnswerClashError(`reject "${r}" normalises to nothing`);
+    const accepted = exact.get(key);
+    if (accepted !== undefined) throw new AnswerClashError(`reject "${r}" is also accepted as ${accepted}`);
+    rejectKeys.add(key);
+  }
+  return { exact, keys: [...exact.keys()], canonicals, rejects: rejectKeys };
 }
 
 export function matchAnswer(category: CompiledCategory, input: string): MatchResult {
@@ -219,6 +234,7 @@ export function matchAnswer(category: CompiledCategory, input: string): MatchRes
   if (key === "") return { kind: "wrong" };
   const hit = category.exact.get(key);
   if (hit !== undefined) return { kind: "correct", canonical: hit };
+  if (category.rejects.has(key)) return { kind: "wrong" };
 
   // Typo tolerance: the single closest answer within its allowance.
   let best = Number.POSITIVE_INFINITY;
@@ -240,6 +256,10 @@ export function matchAnswer(category: CompiledCategory, input: string): MatchRes
       tied = true;
     }
   }
-  if (bestCanonical !== null && !tied) return { kind: "near_miss", canonical: bestCanonical };
-  return { kind: "wrong" };
+  if (bestCanonical === null || tied) return { kind: "wrong" };
+  // A typo that is at least as close to a known wrong guess is not a near miss.
+  for (const r of category.rejects) {
+    if (digitsOf(r) === digits && editDistance(key, r, best) <= best) return { kind: "wrong" };
+  }
+  return { kind: "near_miss", canonical: bestCanonical };
 }

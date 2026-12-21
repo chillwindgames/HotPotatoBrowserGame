@@ -44,6 +44,18 @@ describe("ladder validation", () => {
     if (!clash.ok) expect(clash.errors.join()).toMatch(/clashes/);
   });
 
+  it("accepts rejects, defaults them to none and catches a reject that is also an answer", () => {
+    const plain = validateLadder(ladder());
+    expect(plain.ok && plain.ladder.categories.every((c) => c.rejects.length === 0)).toBe(true);
+    const withRejects = validateLadder(ladder((l) => ((l.categories[0] as { rejects?: string[] }).rejects = ["Plimmit Pie"])));
+    expect(withRejects.ok).toBe(true);
+    const bad = validateLadder(ladder((l) => ((l.categories[0] as { rejects?: string[] }).rejects = ["plimmets"])));
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.errors.join()).toMatch(/round 1: reject "plimmets" is also accepted as Plimmet/);
+    const tooLong = validateLadder(ladder((l) => ((l.categories[0] as { rejects?: string[] }).rejects = ["x".repeat(81)])));
+    expect(tooLong.ok).toBe(false);
+  });
+
   it("rejects bad dates, empty titles and control characters", () => {
     expect(validateLadder(ladder((l) => (l.date = "2026-13-01"))).ok).toBe(false);
     expect(validateLadder(ladder((l) => (l.categories[0]!.title = "  "))).ok).toBe(false);

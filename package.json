@@ -18,6 +18,7 @@
     "db:migrate": "node --experimental-strip-types scripts/migrate.ts",
     "db:seed-sample": "node --experimental-strip-types scripts/seed-sample.ts",
     "content:validate": "node --experimental-strip-types scripts/validate-ladder.ts",
+    "content:load": "node --experimental-strip-types scripts/load-ladders.ts",
     "build:vercel": "npm run build && node --experimental-strip-types scripts/build-vercel.ts"
   },
   "dependencies": {

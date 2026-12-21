@@ -1,0 +1,114 @@
+/**
+ * Loads real ladders into the database as approved (README section 14).
+ * The private content repository's workflow runs this after a ladder pull
+ * request is merged; it can also be run by hand with `npm run content:load`.
+ *
+ * Rules:
+ * - Every file is validated first, and nothing is written unless all pass.
+ * - Sample ladders are refused, and two files may not share a date.
+ * - A ladder for a past day, or for today once today has a ladder, is left
+ *   alone and reported as skipped: players may already have played it.
+ * - A future ladder is written as approved, replacing any earlier copy, so
+ *   an edited file simply loads again.
+ */
+import { gameDate } from "../src/shared/dates.ts";
+import { validateLadder, type Ladder } from "../src/server/content.ts";
+import { PgStore, type Sql } from "../src/server/pg-store.ts";
+
+export interface LadderFile {
+  name: string;
+  data: unknown;
+}
+
+export interface LadderPlan {
+  /** Ladders to write, in date order. */
+  load: Ladder[];
+  /** Dates left alone, with the reason. */
+  skipped: { date: string; reason: string }[];
+  /** Problems that stop the whole load. */
+  errors: string[];
+}
+
+/** Works out what loading these files would do, without writing anything. */
+export async function planLadders(sql: Sql, files: LadderFile[], now: number): Promise<LadderPlan> {
+  const errors: string[] = [];
+  const valid: Ladder[] = [];
+  const seen = new Map<string, string>();
+  for (const { name, data } of files) {
+    const result = validateLadder(data);
+    if (!result.ok) {
+      for (const e of result.errors) errors.push(`${name}: ${e}`);
+      continue;
+    }
+    const l = result.ladder;
+    if (l.categories.some((c) => /^sample\b/i.test(c.title))) {
+      errors.push(`${name}: this is a sample ladder; only real ladders may be loaded`);
+      continue;
+    }
+    const other = seen.get(l.date);
+    if (other !== undefined) {
+      errors.push(`${name}: ${other} is also for ${l.date}`);
+      continue;
+    }
+    seen.set(l.date, name);
+    valid.push(l);
+  }
+
+  const today = gameDate(now);
+  const existing = new Map<string, string>();
+  if (valid.length > 0) {
+    const rows = await sql.query(
+      `select to_char(date, 'YYYY-MM-DD') as date, status from ladder where date = any($1::date[])`,
+      [valid.map((l) => l.date)],
+    );
+    for (const r of rows) existing.set(String(r.date), String(r.status));
+  }
+
+  const load: Ladder[] = [];
+  const skipped: LadderPlan["skipped"] = [];
+  for (const l of valid.sort((a, b) => a.date.localeCompare(b.date))) {
+    const status = existing.get(l.date);
+    if (l.date < today) skipped.push({ date: l.date, reason: "in the past" });
+    else if (status === "published") skipped.push({ date: l.date, reason: "already published" });
+    else if (l.date === today && status !== undefined) skipped.push({ date: l.date, reason: "today's ladder is already live" });
+    else load.push(l);
+  }
+  return { load, skipped, errors };
+}
+
+/**
+ * Validates and loads ladders as approved, all or nothing. `sql` must be a
+ * single connection (a pg Client, not a Pool) so the transaction holds.
+ */
+export async function loadLadders(sql: Sql, files: LadderFile[], now: number): Promise<LadderPlan & { loaded: string[] }> {
+  const plan = await planLadders(sql, files, now);
+  if (plan.errors.length > 0 || plan.load.length === 0) return { ...plan, loaded: [] };
+  await sql.query("begin");
+  try {
+    const store = new PgStore(sql);
+    for (const l of plan.load) await store.putLadder(l, "approved");
+    await sql.query("commit");
+  } catch (e) {
+    await sql.query("rollback");
+    throw e;
+  }
+  return { ...plan, loaded: plan.load.map((l) => l.date) };
+}
+
+/** Days after today that already have a ladder ready to play, counted without gaps. */
+export async function daysReadyAhead(sql: Sql, now: number): Promise<number> {
+  const today = gameDate(now);
+  const rows = await sql.query(
+    `select to_char(date, 'YYYY-MM-DD') as date from ladder
+      where date > $1::date and status in ('approved', 'published') order by date`,
+    [today],
+  );
+  let expected = new Date(`${today}T00:00:00Z`);
+  let count = 0;
+  for (const r of rows) {
+    expected = new Date(expected.getTime() + 86_400_000);
+    if (String(r.date) !== expected.toISOString().slice(0, 10)) break;
+    count++;
+  }
+  return count;
+}

@@ -85,8 +85,8 @@ export class PgStore implements Store {
 
   async getLadder(date: string): Promise<Ladder | null> {
     const rows = await this.sql.query(
-      `select c.round, c.title, c.rule, c.difficulty,
-              coalesce(json_agg(json_build_object('canonical', a.canonical, 'aliases', a.aliases) order by a.id)
+      `select c.round, c.title, c.rule, c.difficulty, c.rejects,
+              coalesce(json_agg(json_build_object('canonical', a.canonical, 'aliases', a.aliases) order by a.position, a.id)
                        filter (where a.id is not null), '[]') as answers
          from ladder l
          join category c on c.ladder_date = l.date
@@ -105,6 +105,7 @@ export class PgStore implements Store {
         rule: String(r.rule),
         difficulty: Number(r.difficulty),
         answers: r.answers as Ladder["categories"][number]["answers"],
+        rejects: (r.rejects as string[] | null) ?? [],
       })),
     };
   }
@@ -112,23 +113,29 @@ export class PgStore implements Store {
   /** Two statements: delete the old copy (cascades), then insert everything in one. */
   async putLadder(ladder: Ladder, status: LadderStatus): Promise<void> {
     await this.sql.query(`delete from ladder where date = $1::date`, [ladder.date]);
-    const categories = ladder.categories.map(({ round, title, rule, difficulty }) => ({ round, title, rule, difficulty }));
+    const categories = ladder.categories.map(({ round, title, rule, difficulty, rejects }) => ({
+      round,
+      title,
+      rule,
+      difficulty,
+      rejects,
+    }));
     const answers = ladder.categories.flatMap((c) =>
-      c.answers.map((a) => ({ round: c.round, canonical: a.canonical, aliases: a.aliases })),
+      c.answers.map((a, position) => ({ round: c.round, position, canonical: a.canonical, aliases: a.aliases })),
     );
     await this.sql.query(
       `with l as (
          insert into ladder (date, status, published_at)
          values ($1::date, $2, case when $2 = 'published' then now() end) returning date
        ), c as (
-         insert into category (ladder_date, round, title, rule, difficulty)
-         select l.date, x.round, x.title, x.rule, x.difficulty
-           from l, jsonb_to_recordset($3::jsonb) as x(round int, title text, rule text, difficulty int)
+         insert into category (ladder_date, round, title, rule, difficulty, rejects)
+         select l.date, x.round, x.title, x.rule, x.difficulty, array(select jsonb_array_elements_text(x.rejects))
+           from l, jsonb_to_recordset($3::jsonb) as x(round int, title text, rule text, difficulty int, rejects jsonb)
          returning id, round
        )
-       insert into answer (category_id, canonical, aliases)
-       select c.id, a.canonical, array(select jsonb_array_elements_text(a.aliases))
-         from c join jsonb_to_recordset($4::jsonb) as a(round int, canonical text, aliases jsonb) on a.round = c.round`,
+       insert into answer (category_id, position, canonical, aliases)
+       select c.id, a.position, a.canonical, array(select jsonb_array_elements_text(a.aliases))
+         from c join jsonb_to_recordset($4::jsonb) as a(round int, position int, canonical text, aliases jsonb) on a.round = c.round`,
       [ladder.date, status, JSON.stringify(categories), JSON.stringify(answers)],
     );
   }

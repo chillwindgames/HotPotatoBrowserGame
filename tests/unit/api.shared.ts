@@ -123,6 +123,23 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         expect(ok.body).toMatchObject({ outcome: "correct", points: roundPoints(1, 2000) });
       });
 
+      it("treats a listed wrong guess as wrong, not as a near miss, after a store round trip", async () => {
+        const withReject = structuredClone(rawLadder);
+        withReject.categories[0]!.rejects = ["Plimmed"];
+        await store.putLadder(withReject, "approved");
+        expect((await store.getLadder(DATE))!.categories[0]!.rejects).toEqual(["Plimmed"]);
+        expect((await store.getLadder(DATE))!.categories[1]!.rejects).toEqual([]);
+        api = new Api(store);
+        const c = api.client();
+        await c.start();
+        await api.at(c, 1000);
+        const wrong = await c.answer(1, "Plimmed");
+        expect(wrong.body.outcome).toBe("wrong");
+        expect(JSON.stringify(wrong.body)).not.toMatch(/Plimmet/);
+        const near = await c.answer(1, "plimet");
+        expect(near.body).toMatchObject({ outcome: "near_miss", suggestion: "Plimmet" });
+      });
+
       it("refuses answers before the fuse lights", async () => {
         const c = api.client();
         await c.start();
