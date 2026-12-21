@@ -12,7 +12,7 @@ type Page = { status?: number; body?: string; headers?: Record<string, string> }
 
 function site(overrides: Record<string, Page | "unreachable"> = {}) {
   const pages: Record<string, Page | "unreachable"> = {
-    "/": { body: "<h1>Hot Potato</h1>" },
+    "/": { body: '<div id="app"></div>' },
     "/privacy": { body: "privacy" },
     "/.well-known/security.txt": { body: "Contact: x\nExpires: 2027-11-01T00:00:00.000Z\n" },
     "/api/health": { body: '{"ok":true,"checks":{"redis":"ok"}}' },
@@ -53,8 +53,8 @@ describe("live site check", () => {
   });
 
   it("reports a cookie set on a plain visit, a lost security header and an expiring security.txt", async () => {
-    expect((await site({ "/": { body: "Hot Potato", headers: { "set-cookie": "a=b" } } }).check())[0]).toMatch(/cookie/);
-    const noCsp = site({ "/": { body: "Hot Potato", headers: { "content-security-policy": "" } } });
+    expect((await site({ "/": { body: '<div id="app"></div>', headers: { "set-cookie": "a=b" } } }).check())[0]).toMatch(/cookie/);
+    const noCsp = site({ "/": { body: '<div id="app"></div>', headers: { "content-security-policy": "" } } });
     expect((await noCsp.check())[0]).toMatch(/content-security-policy/);
     const old = site({ "/.well-known/security.txt": { body: "Expires: 2027-01-05T00:00:00.000Z" } });
     expect((await old.check(true))[0]).toMatch(/security\.txt/);

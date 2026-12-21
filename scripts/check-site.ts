@@ -56,7 +56,8 @@ export async function checkSite(base: string, full: boolean, fetchImpl: typeof f
   }
 
   const home = await page("/");
-  if (home !== null && !home.includes("Hot Potato")) problems.push("/ does not look like the game");
+  // The app's mount point, not the game's name, so a rename raises no false alarm.
+  if (home !== null && !home.includes('id="app"')) problems.push("/ does not look like the game");
 
   const healthPath = full ? "/api/health/full" : "/api/health";
   const health = await get(healthPath);
