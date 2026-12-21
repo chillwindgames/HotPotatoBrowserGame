@@ -14,7 +14,7 @@ const REQUIRED_HEADERS = ["content-security-policy", "strict-transport-security"
 /** What a failed health check means, for whoever reads the alert. */
 const HINTS: Record<string, string> = {
   "redis: down": "rate limits run on their weaker in-memory fallback",
-  "errors: high": "players are getting server errors; see the Vercel logs within the hour",
+  "errors: high": "players are getting server errors; see the Vercel logs within a day",
   "database: down": "nobody can play",
   "ladder: missing": "today has no ladder, so nobody can play",
   "dailyJob: late": "the daily job has not run, so data retention is not enforced either",

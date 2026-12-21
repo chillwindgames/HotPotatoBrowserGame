@@ -86,7 +86,7 @@ Measurable targets:
 - All compute and storage run in EU regions (Vercel `fra1`, Neon `aws-eu-central-1`, Upstash `eu-central-1`), so player data stays in the EU at rest.
 - The code is open in this public repository. Game content (categories and answers) is never stored here; see [section 6](#6-keeping-questions-and-answers-secret).
 
-*As built:* the whole API is one Node.js function (`src/server/http.ts`, a single Web-standard `Request → Response` handler) deployed through Vercel's [Build Output API](https://vercel.com/docs/build-output-api) in `fra1`. One function keeps cold starts rare and stays far below the Hobby plan's function limits. Redis is used only for rate limits; leaderboards and round timers live in Postgres (see sections 8 and 9).
+*As built:* the whole API is one Node.js function (`src/server/http.ts`, a single Web-standard `Request → Response` handler) deployed through Vercel's [Build Output API](https://vercel.com/docs/build-output-api) in `fra1`. One function keeps cold starts rare and stays far below the plan's function limits. Redis is used only for rate limits; leaderboards and round timers live in Postgres (see sections 8 and 9).
 
 ## 4. Frontend
 
@@ -240,7 +240,7 @@ The controller is the operator of Hot Potato (chillwindgames). For any question 
 | Runs, round times and scores | Scoring, leaderboards, streaks, stats | Art. 6(1)(b) | Same as the player id |
 | Random player name, given by the game | Leaderboards and challenge links | Art. 6(1)(b) | Same as the player id |
 | Typed wrong answers | Not stored. Only the accepted answer is saved. | None needed | Not stored |
-| IP address | Security, rate limiting, abuse prevention | Legitimate interest in keeping the service secure (Art. 6(1)(f)) | Never stored by the game. Rate-limit keys use a keyed hash of the address that changes every day and expire within an hour. Hosting logs keep it for no more than 30 days. The hosting plan in use shows them for one hour (section 13.3). |
+| IP address | Security, rate limiting, abuse prevention | Legitimate interest in keeping the service secure (Art. 6(1)(f)) | Never stored by the game. Rate-limit keys use a keyed hash of the address that changes every day and expire within an hour. Hosting logs keep it for no more than 30 days. The hosting dashboard shows them for one day (section 13.3). |
 | Settings on the device (sound on or off, calm motion, light or dark theme) | Remembering the player's choices | Strictly necessary for the requested service | In the browser's local storage until the player clears it. Never sent to the server. |
 | Optional sign-in email (later) | Restoring a player across devices | Art. 6(1)(b) | Until the account is deleted |
 | Emails sent to the contact address | Answering the request | Art. 6(1)(c) legal obligation, or Art. 6(1)(f) | Deleted 12 months after the request is closed |
@@ -278,7 +278,7 @@ Anything else can be requested at chillwindgames@proton.me. Players can also com
 | Upstash Inc. | Redis for rate limits and error counts (*as built*; leaderboards are in Postgres) | EU (Frankfurt) |
 | Proton AG | Contact email | Switzerland (EU adequacy decision) |
 
-Each processor must be bound by a data processing agreement under GDPR Article 28. [Vercel's agreement](https://vercel.com/legal/dpa) names customers on its Pro and Enterprise plans, so the plan matters here (section 15). Vercel, Neon and Upstash are US companies. Transfers are covered by the EU-US Data Privacy Framework where the company is certified, and by Standard Contractual Clauses otherwise. Any new processor is added to this table before it receives data.
+Each processor must be bound by a data processing agreement under GDPR Article 28. [Vercel's agreement](https://vercel.com/legal/dpa) covers customers on its Pro and Enterprise plans; the game is on Pro. Vercel, Neon and Upstash are US companies. Transfers are covered by the EU-US Data Privacy Framework where the company is certified, and by Standard Contractual Clauses otherwise. Any new processor is added to this table before it receives data.
 
 ### 11.5 Children
 
@@ -357,7 +357,7 @@ Vercel, Neon and Upstash all scale automatically, so there are no servers to res
 
 | Service | Free quota per month | If it runs out |
 | --- | --- | --- |
-| Vercel Hobby | 1,000,000 function invocations, 4 hours of active CPU, 100 GB data transfer, 1,000,000 CDN requests | The feature is paused, usually for 30 days. For a daily game this means downtime. |
+| Vercel Hobby (used until 21 December 2026, now Pro) | 1,000,000 function invocations, 4 hours of active CPU, 100 GB data transfer, 1,000,000 CDN requests | The feature is paused, usually for 30 days. For a daily game this means downtime. |
 | Neon Free | 100 compute-hours (about 400 hours of the smallest 0.25-unit compute), 1 GB storage, 6 hours of point-in-time restore | The database is suspended until the next month. No data is lost, but the game cannot run. |
 | Upstash Free | 500,000 commands, 250 MB data, 10 GB bandwidth | Pay-as-you-go must be enabled to continue, at $0.20 per 100,000 commands. |
 
@@ -381,7 +381,7 @@ So the first upgrades are:
 
 1. **Neon Launch (pay per use, no monthly minimum) before the public launch.** It removes the risk of the database being suspended mid-month and extends point-in-time restore from 6 hours to up to 7 days. A small compute running all month costs about $19 (180 compute-hours at $0.106).
 2. **Upstash pay-as-you-go** at the same time. It costs nothing until the free 500,000 commands are used up.
-3. **Vercel Pro ($20 per month) when daily players approach about 1,000**, or before any commercial use. A Hobby pause would take the game offline, so usage alerts at 50% and 75% of each quota are checked weekly while on Hobby.
+3. **Vercel Pro ($20 per month).** *Done on 21 December 2026*, for its data processing agreement (section 11.4). Usage beyond what the plan includes is billed, so set a spend limit in Vercel's Spend Management; it replaces watching the Hobby quotas.
 
 **The daily rush.** A new ladder appears for everyone at midnight UTC, and shares on social media cause sudden spikes. To absorb them:
 
@@ -444,7 +444,7 @@ The rule is to learn that something broke without learning anything about player
 - **Two health checks.** `/api/health` is cheap and can be called every few minutes. It covers Redis and recent server errors, and deliberately leaves the database alone: a call every 5 minutes would never let Neon go to sleep, and would use about 180 compute-hours a month against the free plan's 100. `/api/health/full` also checks the database and the ladder schedule, and runs four times a day. Both are public, say only which part failed, and reuse results in memory (30 seconds, or 5 minutes for a good full result).
 - **Error counting.** Every server error adds one to a counter in Redis, one per 10 minutes, kept for an hour (`mon:err:{window}`). It is only a number. Three or more within 10 to 20 minutes fail the health check, so real problems for players raise an alert, including database errors, without a check that wakes the database.
 - **Alerts.** The **Monitor** workflow (`.github/workflows/monitor.yml`) runs `scripts/check-site.ts` against the live site every 30 minutes, and in full every 6 hours. After three failed tries it opens a GitHub issue assigned to the owner, and closes it once a full check passes. It also checks the security headers and that a plain visit sets no cookie.
-- **Logs.** The server writes one JSON line per error and per daily job (`src/server/log.ts`), and nothing for ordinary requests. Player ids, IP and email addresses, URLs and tokens are redacted from every line, and challenge codes from paths. Vercel Hobby shows logs for one hour. They are not sent to a log service, which would be one more company holding data about players.
+- **Logs.** The server writes one JSON line per error and per daily job (`src/server/log.ts`), and nothing for ordinary requests. Player ids, IP and email addresses, URLs and tokens are redacted from every line, and challenge codes from paths. Vercel shows logs for one day on the Pro plan. They are not sent to a log service, which would be one more company holding data about players.
 
 ## 14. Content pipeline
 
@@ -458,11 +458,11 @@ The rule is to learn that something broke without learning anything about player
 
 ## 15. Cost
 
-At launch everything runs on free tiers:
+Everything runs on free tiers except Vercel:
 
 | Service | Plan at launch | When to upgrade |
 | --- | --- | --- |
-| Vercel | Hobby (free) | Before any commercial use (ads, merch, payments), since Hobby is for non-commercial projects, to be covered by Vercel's data processing agreement, which names Pro and Enterprise customers (section 11.4), or when daily players approach about 1,000, because a Hobby quota overrun pauses the site (section 13.1). Pro is $20 per month. |
+| Vercel | Pro since 21 December 2026, $20 per month with $20 of usage included | Moved from Hobby so that Vercel's data processing agreement covers the game (section 11.4). Pro also allows commercial use, and extra usage is billed instead of pausing the site, so keep a spend limit set. |
 | Neon Postgres | Free during development | Move to Launch (pay per use) before the public launch, so the database is never suspended mid-month. See section 13.1. |
 | Upstash Redis | Free | Turn on pay-as-you-go before the public launch. It costs nothing until the 500,000 free commands per month are used. |
 | Domain | About €10 to €15 per year | — |

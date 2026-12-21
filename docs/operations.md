@@ -38,7 +38,7 @@ Or run the **Monitor** workflow from the Actions tab, which always does the full
 | --- | --- | --- |
 | Could not be reached, or answered 5xx | The site or the API is down | Look at [Vercel's status](https://www.vercel-status.com) and the latest deployment. If a release caused it, use Instant Rollback. An API that answers "being set up" is missing a setting: the `config_error` log line names it. |
 | `redis: down` | Upstash is unreachable. People can still play, on weaker in-memory rate limits | Check the Upstash console, including its monthly command limit. |
-| `errors: high` | At least 3 server errors within 10 to 20 minutes | Open the Vercel logs **within the hour**, filter on `level:error`, and read the `event`, `path` and `error` fields. |
+| `errors: high` | At least 3 server errors within 10 to 20 minutes | Open the Vercel logs **within a day**, filter on `level:error`, and read the `event`, `path` and `error` fields. |
 | `database: down` | Neon is unreachable. Nobody can play | Check the Neon console. A used-up free quota suspends it until next month; moving to the Launch plan brings it back. |
 | `ladder: missing` | Today has no ladder. Nobody can play | Merge or reload ladders in the content repository. |
 | `ladderStock: low` | Fewer than 3 days of ladders are left | Approve the next ladder pull request. |
@@ -52,10 +52,10 @@ A passing full check closes the issue by itself.
 
 - The game logs only server errors and one line per daily job, as JSON: `level`, `event`, and for errors `method`, `path` and `error`. Ordinary requests, wrong answers and rate-limit refusals are not logged.
 - Every text field is redacted before it is written: player ids, IP and email addresses, web and database addresses, and tokens. Challenge codes are removed from paths.
-- Vercel separately records each request (time, path and search parameters, status, browser user agent). On Hobby it shows logs for **1 hour**, on Pro for 1 day. Logs are not copied anywhere else, on purpose.
+- Vercel separately records each request (time, path and search parameters, status, browser user agent). On the Pro plan it shows logs for **1 day**. Logs are not copied anywhere else, on purpose.
 - Events: `api_error`, `no_ladder`, `database_unreachable`, `redis_unreachable`, `config_error`, `daily_job`.
 
-If an incident needs evidence for longer than an hour, save only the lines that matter, privately, and delete them when it is closed.
+If an incident needs evidence for longer than a day, save only the lines that matter, privately, and delete them when it is closed.
 
 ## Personal data breach
 
@@ -70,6 +70,6 @@ A breach is any loss, leak or unauthorised change of player data, for example a 
 
 | When | What |
 | --- | --- |
-| Weekly on free plans | Usage in Vercel, Neon and Upstash against the limits in README section 13.1 |
+| Weekly | Spend in Vercel, and usage in Neon and Upstash against the limits in README section 13.1 |
 | Every quarter | Restore the database to a test branch, and review who has access to each account |
 | On any change to data, cookies or providers | README section 11, `privacy.html`, and both files in `docs/privacy/` |
