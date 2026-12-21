@@ -64,7 +64,7 @@ Measurable targets:
 - No suggestions while typing. Matching on submit is forgiving, and near misses ask the player to confirm a correction.
 - One run per day.
 - *As built:* friend leagues are left out of the first version (Lauri's decision, December 2026). The design below still mentions them where they may come back later; the API, database and app have no league code.
-- Points per round = (base + speed bonus) × round number, plus a bonus for clearing all 10 rounds.
+- Points per round = (base + speed bonus) × round number, plus a bonus for clearing all 10 rounds. Getting further always beats being faster ([section 8](#8-scoring-and-anti-cheat)).
 
 ## 3. Architecture
 
@@ -99,6 +99,7 @@ Measurable targets:
 - **Input:** one large text field that keeps focus between rounds, with autocomplete, autocorrect and spellcheck turned off so the keyboard does not suggest answers. Enter or a large button submits.
 - **PWA:** a web app manifest and a service worker cache the app shell, so it loads instantly and can be added to the home screen. The service worker never caches API responses that contain game content. *As built:* the build (`vite.config.ts`) writes `sw.js` from `src/client/sw.js` with the list of files it made and a version that is a hash of them. Each version caches one complete, matching set of files, so the app opens offline after a single visit, old files are removed, and a deploy that does not change the app costs returning players no downloads.
 - **Share card:** plain emoji text (for example `🥔🥔🥔🥔🥔💥 Round 6`) copied through the Web Share API or the clipboard. It contains no answers. An optional image or short clip of the explosion is generated on the device for short-video sharing. *As built:* the text card is done, with a speed row (🟢🟡🟠) and a challenge link; the image and clip export are not built yet.
+- **Showing the score.** *As built:* the home screen explains the points in one line. During a round, a small sticker on the category card shows what the round is worth and the speed bonus still available, refreshed once a second (hidden on very short screens, and from screen readers, which would otherwise be interrupted). The result screen splits the score into rounds, speed and the perfect-day bonus, and says whether the player beat the challenge link they came from. It also has a chart of the round where finished runs ended, shown from 5 finished runs, and a leaderboard that always includes the player's own row, even when they are outside the top 10 or the cached board does not have them yet (`src/client/board.ts`).
 - **Art:** a hand-inked cartoon style. The potato in four moods (calm, nervous, panicked, cooled) and the explosion were drawn with Canva's AI image tools, then cut out and exported as small WebP files in `src/client/art/`. The build puts a hash in each file name, so browsers can keep them for a year (a missing asset is never remembered). Until this work, a later Vercel route overrode the year-long caching and browsers rechecked every file on each visit. *As built:* the images are then roughened with `scripts/art/roughen.py` (fewer flat colour tones, a slightly wobbly hand-traced outline in dark ink, hard cut-out edges and a little speckle) so they look less polished and more hand-made. The rest of the look (a tiny paper-grain tile, wobbly torn-paper borders, offset shadows, the fuse) is CSS and inline SVG. Headings and the logo use Permanent Marker for a rough hand-lettered feel; body text and the timed category title use Fredoka, which is easier to read at speed. Both fonts are self-hosted.
 - **Background:** *As built:* the page background is the same in every round. An earlier coloured glow that grew behind the potato in the late rounds was removed; the rising heat now shows only in the potato's face, the fuse and the sound.
 - **Theme:** *As built:* dark ("night kitchen") by default, with a light theme in Settings. The choice is stored on the device (`hp_theme` in local storage) and applied by a tiny same-origin script, `public/theme.js`, before the page paints, so there is no flash of the wrong theme and no inline script.
@@ -184,7 +185,24 @@ The server is the only source of truth for time and score.
 - Rate limits per player, IP address and route are kept in Redis.
 - Scores that are statistically impossible (for example, every answer under 300 ms) are flagged and kept off the leaderboard until reviewed.
 
-*As built:* the speed bonus is up to 100 points, falling linearly over that round's fuse (15, 12, 10 or 8 seconds) after a 250 ms latency allowance, so a fast answer on a short fuse earns the same bonus share as one on a long fuse; points per round are (100 + speed bonus) × round, plus 500 for clearing all 10. Answers are accepted up to 1.5 s after the fuse to cover network delay. Each round's fuse lights at a server time sent with the category (2 s after the start, 1.8 s after each correct answer), so the countdown animation and the server agree. A run is flagged when 3 or more rounds are answered in under 400 ms. Every write is a compare-and-set on a version number, so two tabs cannot race each other.
+*As built*, scoring is **survival first**. The numbers live in `src/shared/rules.ts` and are used by both the server (which decides) and the app (which explains them):
+
+| | Puzzles from 23 December 2026 (`SCORING_V2`) | Launch puzzles, 21 and 22 December (`SCORING_V1`) |
+| --- | --- | --- |
+| Points for clearing a round | 200 × round number | 100 × round number |
+| Speed bonus | Up to 40 × round number (20% more) | Up to 100 × round number (100% more) |
+| Time that costs no speed bonus | The first 2 s of each fuse, for reading the category | The first 250 ms |
+| Speed bonus reaches zero | When the fuse burns out | 250 ms after the fuse burns out |
+| Confirmed near miss is timed from | When it was typed | When it was confirmed |
+| Clearing all 10 rounds | 1,800 | 500 |
+| Best possible day | 15,000 | 11,500 |
+
+- **Getting further always beats being faster.** The bonus is small enough that n + 1 slow rounds always outscore n instant ones, so the leaderboard agrees with the round on the share card. Speed decides between players who cleared the same number of rounds. At launch a player who blew up on round 10 could score up to 9,000 while a slow player who cleared all 10 rounds got about 6,000. A unit test checks this rule for every round.
+- **Typos cost no points.** The player knew the answer when they typed it, so the time spent on "Did you mean…?" does not lower the bonus. The fuse still burns meanwhile. The typing time is kept in the run's `pending` field until the suggestion is answered.
+- **A day never mixes two scorings.** The scoring is chosen by the run's puzzle date (`SCORING_V2_FROM`), not by when the code was deployed. To change scoring again, add a new version with a future start date; never edit a version that has been played. Once `SCORING_V1` days no longer matter, it can be removed.
+- The speed bonus is a share of each round's own fuse, so a short fuse does not earn less.
+
+Answers are accepted up to 1.5 s after the fuse to cover network delay. Each round's fuse lights at a server time sent with the category (2 s after the start, 1.8 s after each correct answer), so the countdown animation and the server agree. A run is flagged when 3 or more rounds are answered in under 400 ms. Every write is a compare-and-set on a version number, so two tabs cannot race each other.
 - Leaderboard writes happen only on the server after a run is finished.
 
 ## 9. Data model

@@ -125,6 +125,7 @@ export function App() {
         <Result
           run={run}
           stats={stats}
+          challenge={challenge}
           displayName={state?.displayName ?? null}
         />
       )}
