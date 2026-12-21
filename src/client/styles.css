@@ -27,7 +27,6 @@
   --danger-bg: #ff9b85;
   --error-bg: #5a1d14;
   --yes-bg: #a6d98a;
-  --flash: #ffcf7a;
   --rope: #b98a55;
   --char: #000;
   --potato: #e0a84b;
@@ -69,7 +68,6 @@
   --danger-bg: #ffb4a2;
   --error-bg: #ffd9cf;
   --yes-bg: #b9e4a0;
-  --flash: #fff6c2;
   --rope: #c79a62;
   --char: #2a1a10;
   --fuse: #f26b1d;
@@ -635,7 +633,7 @@ input:not([type]) {
   min-height: 140px;
 }
 .potato-wrap .potato {
-  width: min(64vw, 40dvh, 290px);
+  width: min(64vw, calc(var(--vis-h, 100dvh) * 0.4), 290px);
 }
 .game .potato.drop-in {
   animation: land 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
@@ -680,7 +678,7 @@ input:not([type]) {
 }
 
 .explosion {
-  width: min(86vw, 46dvh, 380px);
+  width: min(86vw, calc(var(--vis-h, 100dvh) * 0.46), 380px);
   height: auto;
   animation: blast 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
@@ -697,24 +695,9 @@ input:not([type]) {
     transform: scale(1) rotate(0);
   }
 }
+/* No full-screen colour flash: the page background never changes colour, before or after the explosion. */
 .phase-boom {
   animation: screen-shake 0.5s ease-out;
-}
-.phase-boom::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  background: var(--flash);
-  pointer-events: none;
-  animation: flash 0.6s ease-out forwards;
-}
-@keyframes flash {
-  from {
-    opacity: 0.95;
-  }
-  to {
-    opacity: 0;
-  }
 }
 @keyframes screen-shake {
   10%,
@@ -1054,60 +1037,78 @@ input:not([type]) {
 /* ---------- short screens ----------
    Phones turned sideways, an open keyboard, or a page zoomed to 200-400%
    leave little height. Keep the category, the fuse and the answer box on
-   screen together by shrinking (and at the smallest, hiding) the drawing. */
-@media (max-height: 560px) {
-  .game {
-    padding-top: 4px;
-  }
-  .hud {
-    min-height: 44px;
-  }
-  .fuse {
-    height: 36px;
-    margin: 0 0 4px;
-  }
-  .category-card {
-    padding: 6px 12px 8px;
-  }
-  .category {
-    font-size: clamp(1.1rem, 4.5vh, 1.5rem);
-  }
-  .rule {
-    font-size: 0.85rem;
-  }
-  .potato-wrap {
-    min-height: 0;
-  }
-  .potato-wrap .potato {
-    width: min(64vw, 30dvh, 200px);
-  }
-  .explosion {
-    width: min(86vw, 40dvh, 260px);
-  }
-  .boom-text {
-    font-size: clamp(2rem, 12vh, 3.4rem);
-    bottom: 8%;
-  }
-  .feedback {
-    margin-bottom: 4px;
-    font-size: 1rem;
-  }
-  .answer-row input {
-    min-height: 46px;
-  }
+   screen together by shrinking (and at the smallest, hiding) the drawing.
+   viewport.ts sets the classes from the height the player can actually see:
+   short-screen up to 560px, tiny-screen up to 340px. It also sets --vis-h,
+   that height in pixels, which sizes the drawings instead of vh units.
+   Media queries and vh cannot do this, because an iPhone keyboard covers the
+   page without resizing it. */
+
+/* iPhone keyboard open: pin the app to the visible part of the screen, so the
+   page is not pushed up under the top of the screen (see viewport.ts). */
+.keyboard-open .app {
+  position: fixed;
+  top: var(--vv-top, 0);
+  left: 0;
+  right: 0;
+  height: var(--vv-height, 100%);
+  min-height: 0;
+  overflow: hidden;
 }
-@media (max-height: 340px) {
-  /* Very little room (keyboard open in landscape, or 400% zoom): the words matter most. */
-  .game .potato-wrap {
-    display: none;
-  }
-  .game .fuse {
-    height: 28px;
-  }
-  .boom-text {
-    position: static;
-    margin: 6px 0;
-  }
+.keyboard-open .game {
+  flex: 1;
+  min-height: 0;
+}
+
+.short-screen .game {
+  padding-top: 4px;
+}
+.short-screen .hud {
+  min-height: 44px;
+}
+.short-screen .fuse {
+  height: 36px;
+  margin: 0 0 4px;
+}
+.short-screen .category-card {
+  padding: 6px 12px 8px;
+}
+.short-screen .category {
+  font-size: clamp(1.1rem, calc(var(--vis-h, 100vh) * 0.045), 1.5rem);
+}
+.short-screen .rule {
+  font-size: 0.85rem;
+}
+.short-screen .potato-wrap {
+  min-height: 0;
+}
+.short-screen .potato-wrap .potato {
+  width: min(64vw, calc(var(--vis-h, 100dvh) * 0.3), 200px);
+}
+.short-screen .explosion {
+  width: min(86vw, calc(var(--vis-h, 100dvh) * 0.4), 260px);
+}
+.short-screen .boom-text {
+  font-size: clamp(2rem, calc(var(--vis-h, 100vh) * 0.12), 3.4rem);
+  bottom: 8%;
+}
+.short-screen .feedback {
+  margin-bottom: 4px;
+  font-size: 1rem;
+}
+.short-screen .answer-row input {
+  min-height: 46px;
+}
+/* Very little room (keyboard open in landscape, or 400% zoom): the words matter most. */
+.tiny-screen .game .potato-wrap {
+  display: none;
+}
+.tiny-screen .game .fuse {
+  height: 28px;
+}
+.tiny-screen .boom-text {
+  position: static;
+  margin: 6px 0;
 }
 
 @media (min-width: 700px) {
