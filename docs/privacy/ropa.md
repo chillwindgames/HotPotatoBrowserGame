@@ -18,11 +18,11 @@ Last reviewed: 21 December 2026, after player-chosen names were replaced by rand
 | Purpose | Run the daily game: one run per player per day, server-side scoring, resuming a run, streaks. |
 | Legal basis | Art. 6(1)(b), the service the player asks for. The cookie is strictly necessary (ePrivacy Art. 5(3)). |
 | Data subjects | Players. |
-| Personal data | Random player id (UUID v4, in the `__Host-hp_pid` cookie); runs (date, status, rounds cleared, accepted answers, server times, score, a share code); streak counters; last-seen date. |
+| Personal data | Random player id (UUID v4, in the `__Host-hp_pid` cookie); runs (date, status, rounds cleared, accepted answers, server times, score, a share code, the guess count and any open near-miss suggestion for the current round, a copy of the last reply for safe retries); streak counters; last-seen date. |
 | Not collected | Name, email, age, location, device ids, wrong guesses, IP addresses in the database. |
 | Recipients | Vercel (hosting), Neon (database). |
 | Transfers | Stored in the EU (Frankfurt). Providers are US companies: EU-US Data Privacy Framework or Standard Contractual Clauses. |
-| Retention | Until the player deletes it, or 13 months after the last visit (deleted by the daily job). |
+| Retention | Until the player deletes it, or 13 months after the last run was started (deleted by the daily job). |
 | Security | See [README section 12](../../README.md#12-security). |
 
 ### 2. Leaderboards and challenge links
@@ -42,9 +42,9 @@ Last reviewed: 21 December 2026, after player-chosen names were replaced by rand
 | --- | --- |
 | Purpose | Rate limiting, preventing scraping of answers and automated play. |
 | Legal basis | Art. 6(1)(f), legitimate interest in a secure and fair game. |
-| Personal data | IP address, used in memory only to compute a keyed hash that changes daily. The hash is a rate-limit counter key in Upstash Redis (or, if Redis cannot be reached, in the function's memory). Hosting request logs (Vercel). Error logs written by the game have player ids, IP addresses and email addresses removed. |
+| Personal data | IP address, used in memory only to compute a keyed hash that changes daily. The hash is a rate-limit counter key in Upstash Redis (or, if Redis cannot be reached, in the function's memory). The player id is part of the counter key for answers, data exports and deletions. Hosting request logs (Vercel): time, path, status, user agent. Error logs written by the game have player ids, IP addresses, email addresses, URLs and tokens removed; server errors are also counted per 10 minutes, as a number only. |
 | Recipients | Upstash (rate-limit counters), Vercel (logs). |
-| Retention | Rate-limit keys expire within one hour. Vercel logs: no more than 30 days. |
+| Retention | Rate-limit keys and error counts expire within one hour. Vercel logs: no more than 30 days (the dashboard shows 1 hour on Hobby, 1 day on Pro). Logs are not copied elsewhere. |
 
 ### 4. Player rights requests and contact
 
@@ -70,7 +70,14 @@ browser's local storage and are never sent to the server. No personal data is pr
 | Upstash Inc. | Redis rate limits | EU (Frankfurt, `eu-central-1`) | DPA, SCCs |
 | Proton AG | Email | Switzerland | Adequacy decision |
 
+**Open point (21 December 2026):** Vercel's data processing agreement names customers on its Pro and
+Enterprise plans. The operator decided on 21 December 2026 to move the project from Hobby to Pro for this
+reason; this note goes once the upgrade is done. Neon's agreement comes through its current terms
+(Databricks) and still needs to be saved with this record; Upstash's is part of its terms of service.
+
 ## Change log
+
+- 2026-12-21: monitoring added (error counts, redacted JSON logs, outside checks that send no player data); rate-limit counters keyed by player id, guess counts and stored replies written down; the state of the processor agreements noted.
 
 - 2026-12-21: first record, written with the first playable version.
 - 2026-12-21: player-chosen display names replaced by random names given by the game; no free text from players is processed.

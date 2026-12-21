@@ -1,4 +1,5 @@
 import { clearLadderCache, handle, type Deps } from "../../src/server/http.ts";
+import { MemoryErrorCounter } from "../../src/server/monitor.ts";
 import { MemoryRateLimiter } from "../../src/server/ratelimit.ts";
 import type { Store } from "../../src/server/store.ts";
 import { T0 } from "./helpers.ts";
@@ -17,7 +18,8 @@ export class Client {
 
   async call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
     const h: Record<string, string> = { "x-forwarded-for": this.ip, host: "hotpotato.test", ...headers };
-    if (method !== "GET") {
+    const bodyless = method === "GET" || method === "HEAD";
+    if (!bodyless) {
       h.origin ??= ORIGIN;
       h["content-type"] ??= "application/json";
     }
@@ -26,7 +28,7 @@ export class Client {
       new Request(`${ORIGIN}${path}`, {
         method,
         headers: h,
-        body: body === undefined ? (method === "GET" ? undefined : "{}") : JSON.stringify(body),
+        body: body === undefined ? (bodyless ? undefined : "{}") : JSON.stringify(body),
       }),
       this.api.deps,
     );
@@ -58,6 +60,7 @@ export class Api {
     this.deps = {
       store,
       limiter: new MemoryRateLimiter(() => this.time),
+      errors: new MemoryErrorCounter(() => this.time),
       now: () => this.time,
       ipSalt: "test-salt",
       cronSecret: "cron-test-secret",

@@ -29,6 +29,8 @@ import {
   type PlayerRecord,
   type RunRecord,
 } from "./game.ts";
+import { describeError, log } from "./log.ts";
+import type { ErrorCounter } from "./monitor.ts";
 import { displayableName } from "./names.ts";
 import { randomPlayerName } from "./player-names.ts";
 import type { RateLimiter } from "./ratelimit.ts";
@@ -37,6 +39,8 @@ import { ANONYMOUS_NAME, isFinished, NameTakenError, type Store } from "./store.
 export interface Deps {
   store: Store;
   limiter: RateLimiter;
+  /** Counts server errors for the health check. */
+  errors: ErrorCounter;
   now: () => number;
   /** Secret used to pseudonymise IP addresses in rate-limit keys. */
   ipSalt: string;
@@ -56,6 +60,12 @@ const COOKIE_MAX_AGE = 400 * 24 * 3600;
 const MAX_BODY_BYTES = 2048;
 const LADDER_TTL_MS = 5 * 60_000;
 const RETENTION_MONTHS = 13;
+/** This many server errors within 10 to 20 minutes fails the health check. */
+const ERROR_ALERT_COUNT = 3;
+/** Fewer ladders than this after today fails the full health check. */
+const MIN_DAYS_AHEAD = 3;
+/** The daily job runs between 00:00 and 00:59 UTC; from this hour on it counts as missed. */
+const DAILY_JOB_DUE_HOUR = 2;
 
 class HttpError extends Error {
   readonly status: number;
@@ -185,16 +195,6 @@ async function safeEqual(a: string, b: string): Promise<boolean> {
   let diff = 0;
   for (let i = 0; i < u.length; i++) diff |= u[i]! ^ v[i]!;
   return diff === 0;
-}
-
-/** Strips anything that could identify a player (ids, addresses) from a log line. */
-export function redact(s: string): string {
-  return s
-    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "<id>")
-    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, "<ip>")
-    .replace(/\b[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}\b/gi, "<ip>")
-    .replace(/[^\s@]+@[^\s@]+/g, "<email>")
-    .slice(0, 300);
 }
 
 /** IP addresses are never stored: rate-limit keys use a keyed hash that changes every day. */
@@ -337,7 +337,59 @@ function route(method: string, pattern: RegExp, handler: Handler, mutating = met
   routes.push({ method, pattern, handler, mutating });
 }
 
-route("GET", /^\/api\/health$/, async () => json({ ok: true }));
+/**
+ * Health results are reused per instance for a while, so hammering these public
+ * routes costs neither Redis commands nor database time.
+ */
+const healthCache = new WeakMap<Deps, Map<string, { until: number; checks: Checks }>>();
+type Checks = Record<string, "ok" | "down" | "high" | "missing" | "late" | "low">;
+const HEALTH_TTL_MS = 30_000;
+/** The full check reads the database, so a good result is kept longer. */
+const FULL_HEALTH_TTL_MS = 5 * 60_000;
+
+async function health(deps: Deps, name: string, ttlMs: number, run: () => Promise<Checks>): Promise<Response> {
+  let cache = healthCache.get(deps);
+  if (!cache) healthCache.set(deps, (cache = new Map()));
+  const now = deps.now();
+  const hit = cache.get(name);
+  const checks = hit && now < hit.until ? hit.checks : await run();
+  const ok = Object.values(checks).every((c) => c === "ok");
+  // A failure is only kept briefly, so recovery shows quickly.
+  if (checks !== hit?.checks) cache.set(name, { until: now + (ok ? ttlMs : HEALTH_TTL_MS), checks });
+  return json({ ok, checks: checks }, ok ? 200 : 503);
+}
+
+async function quickChecks(deps: Deps): Promise<Checks> {
+  const errors = await deps.errors.recent();
+  if (errors === null) return { redis: "down" };
+  return { redis: "ok", errors: errors >= ERROR_ALERT_COUNT ? "high" : "ok" };
+}
+
+async function fullChecks(deps: Deps): Promise<Checks> {
+  const now = deps.now();
+  const today = gameDate(now);
+  const quick = await quickChecks(deps);
+  let schedule: Awaited<ReturnType<Store["schedule"]>>;
+  try {
+    schedule = await deps.store.schedule(today);
+  } catch (e) {
+    log("error", "database_unreachable", { error: describeError(e) });
+    return { ...quick, database: "down" };
+  }
+  const jobDue = new Date(now).getUTCHours() >= DAILY_JOB_DUE_HOUR;
+  return {
+    ...quick,
+    database: "ok",
+    ladder: schedule.today === null ? "missing" : "ok",
+    dailyJob: jobDue && schedule.today === "approved" ? "late" : "ok",
+    ladderStock: schedule.daysAhead < MIN_DAYS_AHEAD ? "low" : "ok",
+  };
+}
+
+// The quick check never touches the database: calling it every few minutes would keep
+// Neon awake around the clock and use up its free compute hours (README section 13.3).
+route("GET", /^\/api\/health$/, async (_req, deps) => health(deps, "quick", HEALTH_TTL_MS, () => quickChecks(deps)));
+route("GET", /^\/api\/health\/full$/, async (_req, deps) => health(deps, "full", FULL_HEALTH_TTL_MS, () => fullChecks(deps)));
 
 route("GET", /^\/api\/run\/state$/, async (req, deps) => {
   const now = deps.now();
@@ -483,17 +535,31 @@ route(
     cutoff.setUTCMonth(cutoff.getUTCMonth() - RETENTION_MONTHS);
     const purged = await deps.store.purgeInactive(cutoff.toISOString().slice(0, 10));
     const tomorrow = await deps.store.getLadder(addDays(today, 1));
-    return json({ published, purged, tomorrowReady: tomorrow !== null });
+    const result = { published, purged, tomorrowReady: tomorrow !== null };
+    log(result.tomorrowReady ? "info" : "error", "daily_job", result);
+    return json(result);
   },
   false,
 );
 
+/** The path as it may appear in a log: a challenge code belongs to one player's run. */
+function loggablePath(path: string): string {
+  return path.replace(/^(\/api\/challenge)\/.*$/, "$1/:code");
+}
+
 export async function handle(req: Request, deps: Deps): Promise<Response> {
+  // HEAD is GET without the body (uptime monitors use it).
+  const method = req.method === "HEAD" ? "GET" : req.method;
+  const res = await dispatch(req, method, deps);
+  return req.method === "HEAD" ? new Response(null, { status: res.status, headers: res.headers }) : res;
+}
+
+async function dispatch(req: Request, method: string, deps: Deps): Promise<Response> {
   const path = new URL(req.url).pathname.replace(/\/+$/, "");
   try {
     const matching = routes.filter((r) => r.pattern.test(path));
     if (matching.length === 0) throw new HttpError(404, "not_found", "Not found.");
-    const r = matching.find((x) => x.method === req.method);
+    const r = matching.find((x) => x.method === method);
     if (!r) {
       return json({ error: "method_not_allowed", message: "Method not allowed." }, 405, {
         Allow: [...new Set(matching.map((x) => x.method))].join(", "),
@@ -503,9 +569,12 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     const params = r.pattern.exec(path)!.slice(1);
     return await r.handler(req, deps, params);
   } catch (e) {
-    if (e instanceof HttpError) return errorResponse(e);
+    const known = e instanceof HttpError ? e : null;
+    if (known && known.status < 500) return errorResponse(known);
     // Never leak details to the client; log without personal data.
-    console.error("api_error", req.method, redact(path), e instanceof Error ? redact(`${e.name}: ${e.message}`) : "unknown");
+    log("error", known ? known.code : "api_error", { method: req.method, path: loggablePath(path), error: describeError(e) });
+    await deps.errors.record();
+    if (known) return errorResponse(known);
     return json({ error: "server_error", message: "Something went wrong. Please try again." }, 500);
   }
 }

@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { freshPlayer, SAMPLE, watchErrors } from "./helpers.ts";
+import { freshPlayer, SAMPLE, startRun, waitForRound, watchErrors } from "./helpers.ts";
 
 test.beforeEach(async ({ page }) => freshPlayer(page));
 
@@ -55,6 +55,26 @@ test("the privacy page explains the data and the rights", async ({ page }) => {
   const text = await page.locator("main").innerText();
   for (const word of ["cookie", "delete", "export", "Vercel", "Neon"]) expect(text.toLowerCase()).toContain(word.toLowerCase());
   check();
+});
+
+test("the only cookie is the player id, set when a run starts, and nothing leaves for another site", async ({ page, context }) => {
+  // This is the inventory on the privacy page: anything new here must be documented there first.
+  const origins = new Set<string>();
+  page.on("request", (r) => origins.add(new URL(r.url()).origin));
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Light the fuse" })).toBeEnabled();
+  await page.goto("/privacy");
+  expect(await context.cookies()).toEqual([]);
+  expect(await page.evaluate(() => Object.keys(localStorage).concat(Object.keys(sessionStorage)))).toEqual([]);
+
+  await startRun(page);
+  await waitForRound(page, 1);
+  const cookies = await context.cookies();
+  expect(cookies.map((c) => c.name.replace("__Host-", ""))).toEqual(["hp_pid"]);
+  expect(cookies[0]).toMatchObject({ httpOnly: true, sameSite: "Lax", path: "/" });
+  expect(cookies[0]!.expires).toBeLessThanOrEqual(Date.now() / 1000 + 400 * 86_400 + 60);
+  expect(await page.evaluate(() => Object.keys(localStorage).concat(Object.keys(sessionStorage)))).toEqual([]);
+  expect([...origins]).toEqual([new URL(page.url()).origin]);
 });
 
 test("unknown paths fall back to the app", async ({ page }) => {

@@ -1,0 +1,79 @@
+# Checks the live site and opens an issue when something is wrong (docs/operations.md).
+# GitHub can start scheduled runs late, and pauses them after 60 days without commits.
+name: Monitor
+
+on:
+  schedule:
+    - cron: "13,43 * * * *" # quick check: never touches the database
+    - cron: "23 2,8,14,20 * * *" # full check: database, ladders, daily job
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the live site
+    if: github.repository_owner == 'chillwindgames'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    env:
+      # Set the SITE_URL repository variable when the game moves to its own domain.
+      SITE_URL: ${{ vars.SITE_URL || 'https://hot-potato-pearl.vercel.app' }}
+      FULL: ${{ (github.event_name == 'workflow_dispatch' || github.event.schedule == '23 2,8,14,20 * * *') && '--full' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Check, with two retries
+        id: check
+        run: |
+          for attempt in 1 2 3; do
+            if node --experimental-strip-types scripts/check-site.ts "$SITE_URL" $FULL > report.txt; then
+              cat report.txt
+              echo "healthy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            cat report.txt
+            if [ "$attempt" -lt 3 ]; then sleep 45; fi
+          done
+          echo "healthy=false" >> "$GITHUB_OUTPUT"
+      - name: Open or close the alert
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEALTHY: ${{ steps.check.outputs.healthy }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Live site check failed"
+          open=$(gh issue list --state open --author "app/github-actions" --limit 50 --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ "$HEALTHY" = "true" ]; then
+            # A quick pass says nothing about the database, so only a full pass closes an alert.
+            if [ -n "$open" ] && [ -n "$FULL" ]; then
+              gh issue close "$open" --comment "All checks pass again: $RUN_URL"
+            fi
+            exit 0
+          fi
+          if [ -z "$open" ]; then
+            {
+              echo "The automatic check of the live site found:"
+              echo
+              cat report.txt
+              echo
+              echo "What to do: docs/operations.md. Run: $RUN_URL"
+            } > body.md
+            gh issue create --title "$title" --body-file body.md --assignee "$GITHUB_REPOSITORY_OWNER"
+            exit 1
+          fi
+          # Already reported: stay green, so one outage does not send an email every half hour.
+          echo "Still failing; see issue #$open."

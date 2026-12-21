@@ -58,6 +58,7 @@ To move ladders to other days, rename the files and change the `date` inside the
 
 ## After launch
 
+- **Monitoring and incidents:** see [`operations.md`](operations.md).
 - **New ladders:** open a pull request in `HotPotatoContent`; merging it loads the ladders.
 - **Game releases with a database migration:** run **Set up database** before merging the game pull request, so the schema is ready before the new code deploys. Migrations only add things, so the running version keeps working.
 - **Daily job:** Vercel runs `/api/cron/daily` once a day. It marks the day's ladder as published and deletes players inactive for 13 months. Approved ladders are playable even before it runs.
