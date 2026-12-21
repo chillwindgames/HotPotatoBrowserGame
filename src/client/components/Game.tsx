@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { AnswerResponse, RunView } from "../../shared/api-types.ts";
-import { FUSE_MS, FUSE_TIERS, ROUNDS } from "../../shared/rules.ts";
+import { basePoints, FUSE_MS, FUSE_TIERS, ROUNDS, scoringFor, speedPoints } from "../../shared/rules.ts";
+import { formatPoints } from "../../shared/share.ts";
 import { api, ApiFailure, serverNow } from "../api.ts";
 import { sfx, startSizzle, stopSizzle, vibrate } from "../sound.ts";
 import { t } from "../strings.ts";
@@ -24,6 +25,9 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
   const [phase, setPhase] = useState<"intro" | "live" | "toss" | "boom">("intro");
   const [mood, setMood] = useState<Mood>("calm");
   const [lastPoints, setLastPoints] = useState<{ points: number; key: number } | null>(null);
+  /** Speed bonus an answer would earn right now, refreshed once a second. */
+  const [speedNow, setSpeedNow] = useState(0);
+  const scoring = scoringFor(props.run.date);
   const progress = useRef(0);
   const input = useRef<HTMLInputElement>(null);
   // Requests go out one at a time, in order, so a fast follow-up (typing right after
@@ -86,6 +90,7 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
           const secondsLeft = Math.ceil((fuse - elapsed) / 1000);
           if (secondsLeft !== lastTick.current && secondsLeft > 0) {
             lastTick.current = secondsLeft;
+            setSpeedNow(speedPoints(scoring, c.round, elapsed));
             if (secondsLeft <= 3) {
               sfx.tick(true);
               vibrate(30);
@@ -172,7 +177,7 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
           setText("");
           setSuggestion(null);
           setLastPoints({ points: res.points ?? 0, key: Date.now() });
-          setFeedback({ kind: "correct", text: `+${res.points}`, key: Date.now() });
+          setFeedback({ kind: "correct", text: t.correctPoints(res.points ?? 0), key: Date.now() });
           props.announce(t.announceCorrect(res.points ?? 0));
           setPhase("toss");
           stopSizzle();
@@ -242,7 +247,7 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
           <span class="score-unit">{t.points}</span>
           {lastPoints && (
             <span key={lastPoints.key} class="points-pop">
-              +{lastPoints.points}
+              {t.correctPoints(lastPoints.points)}
             </span>
           )}
         </div>
@@ -266,6 +271,11 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
               <h1 class="category">{category.title}</h1>
               <p class="rule">{category.rule}</p>
             </>
+          )}
+          {phase === "live" && current && (
+            <p class="worth" aria-hidden="true">
+              {formatPoints(basePoints(scoring, current.round))} {t.points} <span>{t.speedNow(speedNow)}</span>
+            </p>
           )}
         </div>
         <div class="potato-wrap">

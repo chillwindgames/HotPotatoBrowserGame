@@ -19,8 +19,10 @@ import {
   fuseMs,
   MAX_ATTEMPTS_PER_ROUND,
   NETWORK_GRACE_MS,
-  PERFECT_DAY_BONUS,
   roundPoints,
+  SCORING_V1,
+  SCORING_V2,
+  SCORING_V2_FROM,
 } from "../../src/shared/rules.ts";
 import { ANSWERS, DATE, ladder, T0 } from "./helpers.ts";
 
@@ -55,11 +57,11 @@ describe("a run", () => {
     const run = fresh();
     const at = run.roundStartedAt + 3000;
     const out = submitAnswer(run, ladder, 1, "zorble berries", at);
-    expect(out).toEqual({ outcome: "correct", points: roundPoints(1, 3000) });
+    expect(out).toEqual({ outcome: "correct", points: roundPoints(SCORING_V1, 1, 3000) });
     expect(run.currentRound).toBe(2);
     expect(run.roundStartedAt).toBe(at + BETWEEN_ROUNDS_MS);
     expect(run.rounds[0]).toMatchObject({ round: 1, answer: "Zorbleberry", elapsedMs: 3000 });
-    expect(run.score).toBe(roundPoints(1, 3000));
+    expect(run.score).toBe(roundPoints(SCORING_V1, 1, 3000));
   });
 
   it("lets the player retry after a wrong answer while the fuse burns", () => {
@@ -73,10 +75,47 @@ describe("a run", () => {
     const run = fresh();
     const start = run.roundStartedAt;
     expect(submitAnswer(run, ladder, 1, "plimet", start + 1000)).toEqual({ outcome: "near_miss", suggestion: "Plimmet" });
-    expect(run.pending).toEqual({ round: 1, canonical: "Plimmet" });
+    expect(run.pending).toEqual({ round: 1, canonical: "Plimmet", at: start + 1000 });
     const out = confirmSuggestion(run, 1, true, start + 4000);
-    expect(out).toEqual({ outcome: "correct", points: roundPoints(1, 4000) });
+    expect(out).toEqual({ outcome: "correct", points: roundPoints(SCORING_V1, 1, 4000) });
     expect(run.rounds[0]!.answer).toBe("Plimmet");
+  });
+
+  describe("on a day with survival-first scoring", () => {
+    const freshV2 = () => newRun({ id: "run-2", playerId: "p-1", date: SCORING_V2_FROM, shareCode: "abcdefghjk", now: T0 });
+
+    it("times a confirmed near miss from when it was typed", () => {
+      const run = freshV2();
+      const start = run.roundStartedAt;
+      submitAnswer(run, ladder, 1, "plimet", start + 5000);
+      const out = confirmSuggestion(run, 1, true, start + 9000);
+      expect(out).toEqual({ outcome: "correct", points: roundPoints(SCORING_V2, 1, 5000) });
+      expect(run.rounds[0]!.elapsedMs).toBe(5000);
+      // The next fuse still waits for the confirmation, not for the typing.
+      expect(run.roundStartedAt).toBe(start + 9000 + BETWEEN_ROUNDS_MS);
+    });
+
+    it("does not let a pending near miss outlive the fuse", () => {
+      const run = freshV2();
+      submitAnswer(run, ladder, 1, "plimet", run.roundStartedAt + 5000);
+      const late = run.roundStartedAt + FUSE_MS + NETWORK_GRACE_MS + 1;
+      expect(confirmSuggestion(run, 1, true, late).outcome).toBe("too_late");
+      expect(run.score).toBe(0);
+    });
+
+    it("confirms a near miss saved without a typing time (a row from older code)", () => {
+      const run = freshV2();
+      run.pending = { round: 1, canonical: "Plimmet" };
+      const out = confirmSuggestion(run, 1, true, run.roundStartedAt + 6000);
+      expect(out.points).toBe(roundPoints(SCORING_V2, 1, 6000));
+    });
+
+    it("gives 15,000 points for a flawless day", () => {
+      const run = freshV2();
+      clear(run, 10, 1900);
+      expect(run.status).toBe("perfect");
+      expect(run.score).toBe(15_000);
+    });
   });
 
   it("clears the suggestion when the player says no or types something else", () => {
@@ -105,7 +144,7 @@ describe("a run", () => {
     const at = run.roundStartedAt + FUSE_MS + NETWORK_GRACE_MS;
     const out = submitAnswer(run, ladder, 1, "Zorbleberry", at);
     expect(out.outcome).toBe("correct");
-    expect(out.points).toBe(roundPoints(1, FUSE_MS));
+    expect(out.points).toBe(roundPoints(SCORING_V1, 1, FUSE_MS));
   });
 
   it("ignores answers for any round but the current one", () => {
@@ -135,7 +174,7 @@ describe("a run", () => {
     clear(run, 10, 3000);
     expect(run.status).toBe("perfect");
     expect(run.currentRound).toBe(10);
-    const expected = Array.from({ length: 10 }, (_, i) => roundPoints(i + 1, 3000)).reduce((a, b) => a + b) + PERFECT_DAY_BONUS;
+    const expected = Array.from({ length: 10 }, (_, i) => roundPoints(SCORING_V1, i + 1, 3000)).reduce((a, b) => a + b) + SCORING_V1.perfectBonus;
     expect(run.score).toBe(expected);
     expect(run.flagged).toBe(false);
   });

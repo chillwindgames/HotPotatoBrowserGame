@@ -1,4 +1,5 @@
 import type { ChallengeResponse, StatsResponse } from "../../shared/api-types.ts";
+import { scoringFor } from "../../shared/rules.ts";
 import { formatPoints } from "../../shared/share.ts";
 import { t } from "../strings.ts";
 import { Potato } from "./Potato.tsx";
@@ -48,6 +49,7 @@ export function Home(props: {
           {t.howTo.map((line) => (
             <li key={line}>{line}</li>
           ))}
+          <li>{t.howToScoring(scoringFor(props.date))}</li>
         </ol>
       </section>
 
