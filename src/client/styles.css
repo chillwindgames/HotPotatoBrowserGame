@@ -1,7 +1,19 @@
-@import "@fontsource/fredoka/latin-500.css";
-@import "@fontsource/fredoka/latin-600.css";
-@import "@fontsource/fredoka/latin-700.css";
-@import "@fontsource/permanent-marker/latin-400.css";
+/* One variable font file covers every weight. The fonts are not preloaded: measured on slow 4G,
+   preloading them delayed the first paint, because they competed with this stylesheet. */
+@font-face {
+  font-family: "Fredoka";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url("@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Permanent Marker";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("@fontsource/permanent-marker/files/permanent-marker-latin-400-normal.woff2") format("woff2");
+}
 
 /* ------------------------------------------------------------------
    Spudfuse: a warm, hand-inked kitchen.
@@ -96,7 +108,7 @@ body {
   background-color: var(--paper);
   /* Kitchen tiles, faintly drawn, plus paper grain. */
   background-image:
-    url("/art/grain.webp"),
+    url("./art/grain.webp"),
     radial-gradient(circle at 20% 10%, var(--glow), transparent 40%),
     repeating-linear-gradient(1deg, var(--grid) 0 2px, transparent 2px 46px),
     repeating-linear-gradient(91deg, var(--grid) 0 2px, transparent 2px 46px);
@@ -329,6 +341,10 @@ input:not([type]) {
   border-radius: 999px;
   font-weight: 600;
   transform: rotate(-2deg);
+}
+/* Holds the line open until the puzzle number arrives, so nothing below it moves. */
+.puzzle-no.pending {
+  visibility: hidden;
 }
 .logo {
   font-size: clamp(3rem, 15vw, 4.6rem);
@@ -1008,16 +1024,6 @@ input:not([type]) {
   gap: 18px;
   padding: 18px 12px max(18px, env(safe-area-inset-bottom));
   font-size: 0.95rem;
-}
-
-.loading {
-  /* A potato-sized box, so the bobbing never pushes past a narrow screen's edge. */
-  width: 140px;
-  height: 140px;
-  margin: auto;
-  background: url("/art/calm.webp") center / 140px no-repeat;
-  animation: bob 1.4s ease-in-out infinite;
-  opacity: 0.8;
 }
 
 /* ---------- calm motion ---------- */

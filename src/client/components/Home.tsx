@@ -4,8 +4,8 @@ import { t } from "../strings.ts";
 import { Potato } from "./Potato.tsx";
 
 export function Home(props: {
-  puzzle: number;
-  date: string;
+  /** Null until the server has said which potato is today's; only the title shows meanwhile. */
+  today: { puzzle: number; date: string } | null;
   stats: StatsResponse | null;
   challenge: ChallengeResponse | null;
   busy: boolean;
@@ -13,11 +13,17 @@ export function Home(props: {
   hasActiveRun: boolean;
   onPlay: () => void;
 }) {
-  const { stats, challenge } = props;
+  const { stats, challenge, today } = props;
   return (
-    <main class="home">
+    <main class="home" aria-busy={today === null}>
       <div class="hero">
-        <p class="puzzle-no">{t.puzzle(props.puzzle)}</p>
+        {today ? (
+          <p class="puzzle-no">{t.puzzle(today.puzzle)}</p>
+        ) : (
+          <p class="puzzle-no pending" aria-hidden="true">
+            {t.puzzle(0)}
+          </p>
+        )}
         <h1 class="logo">
           <span class="logo-spud">Spud</span><span class="logo-fuse">fuse</span>
         </h1>
@@ -25,33 +31,37 @@ export function Home(props: {
         <Potato mood="calm" className="bob" size={260} />
       </div>
 
-      {challenge && (
+      {today && challenge && (
         <p class="banner challenge-banner" role="note">
-          {challenge.date === props.date
+          {challenge.date === today.date
             ? t.challenge(challenge.name, challenge.round, formatPoints(challenge.score), challenge.perfect)
             : t.challengeOld}
         </p>
       )}
 
-      <button class="btn big play" onClick={props.onPlay} disabled={props.busy}>
-        {props.hasActiveRun ? t.resume : t.play}
-      </button>
+      {today && (
+        <button class="btn big play" onClick={props.onPlay} disabled={props.busy}>
+          {props.hasActiveRun ? t.resume : t.play}
+        </button>
+      )}
       {props.error && (
         <p class="banner error" role="alert">
           {props.error}
         </p>
       )}
 
-      <section class="card how-to" aria-labelledby="how-to-title">
-        <h2 id="how-to-title">{t.howToTitle}</h2>
-        <ol>
-          {t.howTo.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ol>
-      </section>
+      {today && (
+        <section class="card how-to" aria-labelledby="how-to-title">
+          <h2 id="how-to-title">{t.howToTitle}</h2>
+          <ol>
+            {t.howTo.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ol>
+        </section>
+      )}
 
-      {stats && stats.players > 0 && (
+      {today && stats && stats.players > 0 && (
         <p class="today-stats">
           {t.statsToday(stats.players)}
           {stats.killer && (

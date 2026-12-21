@@ -60,7 +60,7 @@ function serveDist(req: http.IncomingMessage, res: http.ServerResponse) {
   const target = ok ? file : join(dist, "index.html");
   setSecurityHeaders(res);
   res.setHeader("Content-Type", TYPES[extname(target)] ?? "application/octet-stream");
-  res.setHeader("Cache-Control", path.startsWith("/assets/") ? ASSET_CACHE : PAGE_CACHE);
+  res.setHeader("Cache-Control", ok && path.startsWith("/assets/") ? ASSET_CACHE : PAGE_CACHE);
   res.statusCode = ok ? 200 : 404;
   createReadStream(target).pipe(res);
 }

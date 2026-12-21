@@ -42,3 +42,9 @@ export const SECURITY_HEADERS: Record<string, string> = {
 /** Long-lived caching for hashed build assets; short for everything else static. */
 export const ASSET_CACHE = "public, max-age=31536000, immutable";
 export const PAGE_CACHE = "public, max-age=0, must-revalidate";
+/**
+ * Paths that get PAGE_CACHE, as a Vercel route pattern. When several Vercel routes
+ * set the same header the last one wins, so this must not match the paths that have
+ * their own rule (assets and the service worker), or it would undo their caching.
+ */
+export const PAGE_CACHE_PATHS = "^/(?!api/|assets/|sw\\.js$)(.*)$";
