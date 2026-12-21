@@ -2,7 +2,7 @@
 
 How Hot Potato goes from preview to a public production site. The steps marked **Lauri** need the owner's accounts; nobody else should hold these credentials. Secret values are entered only in the Vercel and GitHub settings pages, never in a file, an issue, a pull request or a chat.
 
-Status in December 2026: the game, the private content repository (`chillwindgames/HotPotatoContent`) and the first 14 ladders (28 December 2026 to 10 January 2027, in review) exist. Production builds are switched off with Vercel's ignored build step.
+Status: live since 21 December 2026 at <https://hot-potato-pearl.vercel.app>. All six steps below are done. The page stays as the record of how production was set up, and as the checklist for rebuilding it.
 
 ## 1. Database: Neon Postgres in Frankfurt (Lauri)
 
@@ -40,14 +40,14 @@ Production refuses to start if the database, Upstash or either secret (at least 
 2. Merge the ladder pull request, or, if it is already merged, run **Load ladders** by hand. Tick *dry run* first to see the plan.
 3. The log ends with how many days are ready after today. Keep at least 7.
 
-The ladder dates in the first pull request start on 28 December 2026. If launch is later, rename the files and the `date` inside them to start on launch day; days already in the past are skipped.
+To move ladders to other days, rename the files and change the `date` inside them. The load job runs with `--prune`, so approved future days whose file is gone are removed from the database; today and published days are never touched. That is how the first 14 ladders were moved from 28 December to launch day, 21 December 2026.
 
 ## 6. Switch production on (Claude, only after Lauri says go)
 
 1. Clear the ignored build step: **Settings**, then **Git**, then **Ignored Build Step**, set to automatic. This is the only change to Vercel settings.
 2. Redeploy `main` to production.
 3. Check that `https://hot-potato-pearl.vercel.app/api/health` answers, the security headers are present, a full run works on a phone and on a desktop, the leaderboard shows the random name, and the privacy page shows the contact address.
-4. If anything is wrong, roll back to the previous deployment in Vercel (Production has none before launch, so the fix is to set the ignored build step again).
+4. If anything is wrong, use Instant Rollback in Vercel to go back to the previous production deployment. Before the first launch there was none, so the fix then was to set the ignored build step again.
 
 ## Before launch, also check
 
