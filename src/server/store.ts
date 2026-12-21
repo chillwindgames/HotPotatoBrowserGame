@@ -44,8 +44,11 @@ export interface Store {
 
   exportPlayer(playerId: string): Promise<PlayerExport | null>;
   deletePlayer(playerId: string): Promise<boolean>;
-  /** Deletes players not seen since before `cutoffDate`. Returns how many. */
-  purgeInactive(cutoffDate: string): Promise<number>;
+  /**
+   * Enforces retention: deletes players not seen since before `cutoffDate`, and the
+   * runs from before it of players who still play. Returns how many of each.
+   */
+  purgeOld(cutoffDate: string): Promise<{ players: number; runs: number }>;
 }
 
 /** Turns the playable ladders from `today` on into the health check's answer. */
@@ -217,11 +220,13 @@ export class MemoryStore implements Store {
       runs: [...this.runs.values()]
         .filter((r) => r.playerId === playerId)
         .map((r) => ({
+          id: r.id,
           date: r.date,
           status: r.status,
           roundReached: r.currentRound,
           score: r.score,
           rounds: r.rounds,
+          roundStartedAt: new Date(r.roundStartedAt).toISOString(),
           attemptsThisRound: r.attempts,
           pendingSuggestion: r.pending,
           lastReply: r.lastRequest,
@@ -229,6 +234,7 @@ export class MemoryStore implements Store {
           startedAt: new Date(r.createdAt).toISOString(),
           finishedAt: r.finishedAt === null ? null : new Date(r.finishedAt).toISOString(),
           flagged: r.flagged,
+          timesSaved: r.version,
         })),
     };
   }
@@ -239,15 +245,21 @@ export class MemoryStore implements Store {
     return existed;
   }
 
-  async purgeInactive(cutoffDate: string) {
-    let n = 0;
+  async purgeOld(cutoffDate: string) {
+    let players = 0;
     for (const p of [...this.players.values()]) {
       if (p.lastSeenDate < cutoffDate) {
         await this.deletePlayer(p.id);
-        n++;
+        players++;
       }
     }
-    return n;
+    let runs = 0;
+    for (const [key, r] of [...this.runs]) {
+      if (r.date < cutoffDate) {
+        this.runs.delete(key);
+        runs++;
+      }
+    }
+    return { players, runs };
   }
-
 }

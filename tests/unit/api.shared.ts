@@ -534,6 +534,25 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         expect(res.body.purged).toBe(1);
         expect((await a.get("/api/me")).body.data).toBeNull();
       });
+
+      it("deletes the old runs of someone who still plays, and keeps the player and newer runs", async () => {
+        const a = api.client();
+        const cron = () => a.call("GET", "/api/cron/daily", undefined, { authorization: "Bearer cron-test-secret" });
+        await a.start();
+        const later = "2027-08-01";
+        await store.putLadder({ ...rawLadder, date: later }, "approved");
+        api.time = Date.parse(`${later}T12:00:00Z`);
+        expect((await a.start()).status).toBe(201);
+
+        // Thirteen months after the first run, to the day, it may stay. A day later it goes.
+        api.time = Date.parse("2028-01-21T00:10:00Z");
+        expect((await cron()).body).toMatchObject({ purged: 0, purgedRuns: 0 });
+        api.time = Date.parse("2028-01-22T00:10:00Z");
+        expect((await cron()).body).toMatchObject({ purged: 0, purgedRuns: 1 });
+        const { player, runs } = (await a.get("/api/me")).body.data;
+        expect(runs.map((r: { date: string }) => r.date)).toEqual([later]);
+        expect(player.lastPlayedDate).toBe(later);
+      });
     });
   });
 }

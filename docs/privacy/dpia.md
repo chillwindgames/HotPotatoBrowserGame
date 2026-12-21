@@ -19,7 +19,7 @@ daily-changing keyed hash for rate limits. Details: [record of processing](ropa.
 | --- | --- |
 | Is every item needed? | Yes. The id enforces one run per day and keeps streaks. Runs are the game itself. The random player name is needed to show a leaderboard; it is generated, not chosen, so it holds nothing about the person. Friend leagues were left out of the first version, so no league data is processed. |
 | Could less be collected? | Wrong guesses, IP addresses, device data and analytics are deliberately not stored. The player id is created only when a run starts, not on a visit. |
-| Are retention limits enforced? | Yes, automatically: inactive players are deleted after 13 months by the daily job; rate-limit keys expire within an hour. |
+| Are retention limits enforced? | Yes, automatically: the daily job deletes inactive players and all runs after 13 months; rate-limit keys expire within an hour. |
 | Can players exercise their rights? | Export and deletion are self-service in Settings and take effect immediately. Other requests go to the contact address. |
 | Is the processing transparent? | The in-game privacy page explains every item in plain language, including local storage keys and processors. |
 
@@ -29,7 +29,7 @@ daily-changing keyed hash for rate limits. Details: [record of processing](ropa.
 | --- | --- | --- | --- | --- |
 | Someone links a player id to a real person | Low | Low | The id is random and holds nothing about the person. Names are optional and shown only with a score. | Low |
 | Offensive, impersonating or identifying player names | Low | Low | Players cannot type a name: the server draws one from hand-picked friendly word lists, unique per player. Every generated name also passes the multilingual name filter, and stored names are re-checked when shown. | Very low |
-| Database breach | Low | Low | Very little data, EU hosting, TLS, least-privilege secrets, parameterised SQL, 2FA on all accounts, breach procedure (Art. 33/34). | Low |
+| Database breach | Low | Low | Very little data, EU hosting, TLS, least-privilege secrets, tables closed to every role but the owner (row-level security), parameterised SQL, 2FA on all accounts, breach procedure (Art. 33/34). | Low |
 | Cross-site request forgery or session theft | Low | Medium | `__Host-` HttpOnly SameSite cookies, Origin and `Sec-Fetch-Site` checks, strict CSP with no inline code and Trusted Types, cross-origin isolation headers. | Low |
 | Tracking through third parties | — | — | None loaded: no third-party scripts, fonts, embeds or analytics. | None |
 | Children's data | Medium | Low | Children are likely to play. See [section 4](#4-children). | Low |
@@ -79,6 +79,7 @@ The processing is low risk. No consultation with a supervisory authority is need
 
 ## Change log
 
+- 2026-12-21: GDPR scan. Runs of people who still play used to be kept without limit; they now expire after 13 months. Tables locked to the owner role.
 - 2026-12-21: children assessed in their own section; likelihood raised to medium because children are likely to play.
 - 2026-12-21: monitoring and logging reviewed. No new personal data: error counts are plain numbers, and health checks send none. Browser crash reports and analytics were considered and left out.
 - 2026-12-21: first assessment, written with the first playable version.

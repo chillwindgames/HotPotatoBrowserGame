@@ -336,11 +336,13 @@ export class PgStore implements Store {
                 'lastSeenDate', p.last_seen_date, 'lastPlayedDate', p.last_played_date,
                 'streak', p.streak, 'bestStreak', p.best_streak, 'perfectDays', p.perfect_days) as player,
               (select coalesce(json_agg(json_build_object(
-                  'date', r.date, 'status', r.status, 'roundReached', r.current_round, 'score', r.score,
-                  'rounds', r.rounds, 'attemptsThisRound', r.attempts, 'pendingSuggestion', r.pending,
+                  'id', r.id, 'date', r.date, 'status', r.status, 'roundReached', r.current_round, 'score', r.score,
+                  'rounds', r.rounds, 'roundStartedAt', r.round_started_at, 'expiresAt', r.expires_at,
+                  'attemptsThisRound', r.attempts, 'pendingSuggestion', r.pending,
                   'lastReply', r.last_request,
                   'shareCode', r.share_code, 'startedAt', r.created_at,
-                  'finishedAt', r.finished_at, 'flagged', r.flagged) order by r.date), '[]')
+                  'finishedAt', r.finished_at, 'flagged', r.flagged,
+                  'timesSaved', r.version) order by r.date), '[]')
                  from run r where r.player_id = p.id) as runs
          from player p where p.id = $1::uuid`,
       [playerId],
@@ -359,16 +361,18 @@ export class PgStore implements Store {
     return rows.length === 1;
   }
 
-  async purgeInactive(cutoffDate: string) {
-    const rows = await this.sql.query(
-      `with d as (delete from player where last_seen_date < $1::date returning id)
-       select count(*)::int as n from d`,
+  /** Two statements: a purged player's runs go with the player, and are not counted as old runs. */
+  async purgeOld(cutoffDate: string) {
+    const players = await this.sql.query(
+      `with d as (delete from player where last_seen_date < $1::date returning id) select count(*)::int as n from d`,
       [cutoffDate],
     );
-    return Number(rows[0]!.n);
+    const runs = await this.sql.query(
+      `with d as (delete from run where date < $1::date returning id) select count(*)::int as n from d`,
+      [cutoffDate],
+    );
+    return { players: Number(players[0]!.n), runs: Number(runs[0]!.n) };
   }
-
-
 }
 
 /** After this server time an active run counts as finished (exploded). */

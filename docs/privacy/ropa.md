@@ -22,7 +22,7 @@ Last reviewed: 21 December 2026, after player-chosen names were replaced by rand
 | Not collected | Name, email, age, location, device ids, wrong guesses, IP addresses in the database. |
 | Recipients | Vercel (hosting), Neon (database). |
 | Transfers | Stored in the EU (Frankfurt). Providers are US companies: EU-US Data Privacy Framework or Standard Contractual Clauses. |
-| Retention | Until the player deletes it, or 13 months after the last run was started (deleted by the daily job). |
+| Retention | Player: until the player deletes it, or 13 months after the last run was started. Runs: 13 months after the run, also for people who still play. Both are enforced by the daily job. |
 | Security | See [README section 12](../../README.md#12-security). |
 
 ### 2. Leaderboards and challenge links
@@ -77,6 +77,7 @@ included; Neon does not say whether buying through the Vercel Marketplace change
 
 ## Change log
 
+- 2026-12-21: GDPR scan of the code, database and live site. Runs now expire after 13 months for everyone; tables locked to the owner role; the download covers every column, checked by a test; steps for email requests written down.
 - 2026-12-21: streak dates and the too-fast mark written down; Neon's contracting company updated to Databricks, Inc.
 - 2026-12-21: controller named (Lauri Törmä, private person) here and on the privacy page, as GDPR Article 13(1)(a) requires.
 - 2026-12-21: monitoring added (error counts, redacted JSON logs, outside checks that send no player data); rate-limit counters keyed by player id, guess counts and stored replies written down; hosting moved to Vercel Pro so its data processing agreement applies.
