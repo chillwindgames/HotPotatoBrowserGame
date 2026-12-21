@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import type { ChallengeResponse, RunView, StateResponse, StatsResponse } from "../shared/api-types.ts";
+import type { ChallengeResponse, RunView, StartResponse, StateResponse, StatsResponse } from "../shared/api-types.ts";
 import { api, ApiFailure } from "./api.ts";
 import { Game } from "./components/Game.tsx";
 import { Home } from "./components/Home.tsx";
@@ -63,8 +63,9 @@ export function App() {
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ created: boolean; run: RunView }>("POST", "/api/run/start", {});
+      const res = await api<StartResponse>("POST", "/api/run/start", {});
       setRun(res.run);
+      setState((s) => (s ? { ...s, displayName: res.displayName } : s));
       setScreen(res.run.result ? "result" : "game");
     } catch (e) {
       setError(e instanceof ApiFailure && e.code === "no_ladder" ? t.noLadder : t.error);
@@ -126,7 +127,6 @@ export function App() {
           run={run}
           stats={stats}
           displayName={state?.displayName ?? null}
-          onName={(n) => setState((s) => (s ? { ...s, displayName: n } : s))}
         />
       )}
 

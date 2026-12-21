@@ -234,26 +234,25 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
 
       it("lists the global top scores without player ids", async () => {
         const a = api.client("198.51.100.1");
+        api.deps.playerName = () => "Lucky Spud 4242";
         await a.start();
-        await a.post("/api/me/name", { name: "Spud Lightyear" });
         await play(api, a, 2);
         await explode(api, a);
         const res = await a.get("/api/leaderboard");
         expect(res.headers.get("cache-control")).toMatch(/s-maxage=30/);
         expect(res.body.entries).toEqual([
-          { rank: 1, name: "Spud Lightyear", score: roundPoints(1, 2000) + roundPoints(2, 2000), round: 3, perfect: false },
+          { rank: 1, name: "Lucky Spud 4242", score: roundPoints(1, 2000) + roundPoints(2, 2000), round: 3, perfect: false },
         ]);
         expect(JSON.stringify(res.body)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/);
       });
 
       it("hides a stored name that the current filter refuses", async () => {
         const a = api.client("198.51.100.1");
+        // Stands in for a name stored before a word was added to the filter.
+        api.deps.playerName = () => "Fuuuck";
         await a.start();
         await play(api, a, 1);
         await explode(api, a);
-        // A name saved before a word was added to the filter (written straight to the store).
-        const playerId = a.cookie!.split("=")[1]!;
-        await api.store.setDisplayName(playerId, "Fuuuck", DATE);
         expect((await a.get("/api/leaderboard")).body.entries[0].name).toBe("Anonymous potato");
         expect((await a.get("/api/run/state")).body.displayName).toBeNull();
         const code = (await a.get("/api/run/state")).body.run.result.shareCode;
@@ -274,14 +273,14 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
     describe("challenges", () => {
       it("resolves a finished run's share code to name and score only", async () => {
         const a = api.client();
+        api.deps.playerName = () => "Brave Tater 1234";
         await a.start();
-        await a.post("/api/me/name", { name: "Tater" });
         await play(api, a, 4);
         const done = await explode(api, a);
         const code = done.body.run.result.shareCode;
         const res = await api.client().get(`/api/challenge/${code}`);
         expect(res.status).toBe(200);
-        expect(res.body).toEqual({ date: DATE, puzzle: 1, name: "Tater", score: done.body.run.score, round: 5, perfect: false });
+        expect(res.body).toEqual({ date: DATE, puzzle: 1, name: "Brave Tater 1234", score: done.body.run.score, round: 5, perfect: false });
       });
 
       it("hides unfinished runs and unknown codes", async () => {
@@ -309,13 +308,13 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
     describe("your data (GDPR)", () => {
       it("exports everything stored about the player", async () => {
         const a = api.client();
+        api.deps.playerName = () => "Witty Wedge 5150";
         await a.start();
-        await a.post("/api/me/name", { name: "Spudnik" });
         await play(api, a, 1);
         const res = await a.get("/api/me");
         expect(res.headers.get("content-disposition")).toMatch(/attachment/);
         expect(res.body.about).toMatch(/Questions: privacy@hotpotato\.test/);
-        expect(res.body.data.player).toMatchObject({ displayName: "Spudnik", streak: 1 });
+        expect(res.body.data.player).toMatchObject({ displayName: "Witty Wedge 5150", streak: 1 });
         expect(res.body.data.runs).toHaveLength(1);
         expect(res.body.data.runs[0].rounds[0].answer).toBe("Zorbleberry");
         expect(Object.keys(res.body.data).sort()).toEqual(["player", "runs"]);
@@ -330,7 +329,7 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         const a = api.client("198.51.100.1");
         const b = api.client("198.51.100.2");
         await a.start();
-        await b.start();
+        const bName = (await b.start()).body.displayName;
         await play(api, a, 1);
         await explode(api, a);
         const del = await a.call("DELETE", "/api/me");
@@ -339,20 +338,41 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         expect(a.cookie).toBeNull();
         // Only b's run (which exploded on round 1) is left anywhere.
         expect((await b.get("/api/leaderboard")).body.entries).toEqual([
-          { rank: 1, name: "Anonymous potato", score: 0, round: 1, perfect: false },
+          { rank: 1, name: bName, score: 0, round: 1, perfect: false },
         ]);
         expect((await b.get("/api/stats/today")).body.players).toBe(1);
       });
 
-      it("rejects bad display names and clears with null", async () => {
-        const a = api.client();
-        await a.start();
-        expect((await a.post("/api/me/name", { name: "x" })).status).toBe(400);
-        const rude = await a.post("/api/me/name", { name: "F.u.c.k Off" });
-        expect(rude.status).toBe(400);
-        expect(rude.body.message).toBe("Please pick a different name.");
-        expect((await a.post("/api/me/name", { name: "Spud 0401234567" })).status).toBe(400);
-        expect((await a.post("/api/me/name", { name: null })).body.displayName).toBeNull();
+      it("gives every new player a random name, and players cannot choose one", async () => {
+        const a = api.client("198.51.100.1");
+        const started = await a.start();
+        expect(started.body.displayName).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+ [1-9]\d{3}$/);
+        expect((await a.get("/api/run/state")).body.displayName).toBe(started.body.displayName);
+        // Starting again keeps the same name.
+        expect((await a.start()).body.displayName).toBe(started.body.displayName);
+        // There is no route to set a name any more.
+        expect((await a.post("/api/me/name", { name: "Custom" })).status).toBe(404);
+        expect((await a.post("/api/me/name", { name: null })).status).toBe(404);
+      });
+
+      it("never gives two players the same name", async () => {
+        const names = ["Jolly Spud 1111", "Jolly Spud 1111", "Jolly Spud 1111", "Sunny Leek 2222"];
+        api.deps.playerName = () => names.shift()!;
+        const a = api.client("198.51.100.1");
+        const b = api.client("198.51.100.2");
+        expect((await a.start()).body.displayName).toBe("Jolly Spud 1111");
+        // b's first two draws clash with a's name, so the server draws again.
+        const second = await b.start();
+        expect(second.status).toBe(201);
+        expect(second.body.displayName).toBe("Sunny Leek 2222");
+      });
+
+      it("gives up after five clashing draws instead of looping", async () => {
+        api.deps.playerName = () => "Jolly Spud 1111";
+        await api.client("198.51.100.1").start();
+        const res = await api.client("198.51.100.2").start();
+        expect(res.status).toBe(500);
+        expect(JSON.stringify(res.body)).not.toMatch(/Jolly|constraint|duplicate/i);
       });
     });
 

@@ -3,7 +3,7 @@ import type { LeaderboardResponse, RunView, StatsResponse } from "../../shared/a
 import { msUntilNextDay } from "../../shared/dates.ts";
 import { formatPoints, shareText } from "../../shared/share.ts";
 import { ROUNDS } from "../../shared/rules.ts";
-import { api, ApiFailure, serverNow } from "../api.ts";
+import { api, serverNow } from "../api.ts";
 import { t } from "../strings.ts";
 import { Potato } from "./Potato.tsx";
 import { ScoreCounter } from "./ScoreCounter.tsx";
@@ -58,7 +58,7 @@ function ShareBox(props: { run: RunView }) {
   );
 }
 
-function Board(props: { title: string; entries: LeaderboardResponse["entries"] }) {
+function Board(props: { title: string; entries: LeaderboardResponse["entries"]; me: string | null }) {
   return (
     <section class="card board">
       <h2>{props.title}</h2>
@@ -67,9 +67,12 @@ function Board(props: { title: string; entries: LeaderboardResponse["entries"] }
       ) : (
         <ol class="board-list">
           {props.entries.map((e, i) => (
-            <li key={i}>
+            <li key={i} class={props.me !== null && e.name === props.me ? "me" : undefined}>
               <span class="rank">{e.rank}</span>
-              <span class="name">{e.name}</span>
+              <span class="name">
+                {e.name}
+                {props.me !== null && e.name === props.me && <span class="sr-only"> ({t.thatsYou})</span>}
+              </span>
               <span class="reached">{e.perfect ? "🧊" : `R${e.round}`}</span>
               <span class="pts">{formatPoints(e.score)}</span>
             </li>
@@ -80,58 +83,17 @@ function Board(props: { title: string; entries: LeaderboardResponse["entries"] }
   );
 }
 
-function NameForm(props: { name: string | null; onSaved: (n: string | null) => void }) {
-  const [value, setValue] = useState(props.name ?? "");
-  const [msg, setMsg] = useState<string | null>(null);
-  async function save(e: Event) {
-    e.preventDefault();
-    try {
-      const res = await api<{ displayName: string | null }>("POST", "/api/me/name", { name: value.trim() || null });
-      props.onSaved(res.displayName);
-      setMsg(t.saved);
-    } catch (err) {
-      setMsg(err instanceof ApiFailure ? err.message : t.error);
-    }
-  }
-  return (
-    <form class="inline-form" onSubmit={save}>
-      <label for="display-name">{t.yourName}</label>
-      <div class="row">
-        <input
-          id="display-name"
-          value={value}
-          maxLength={20}
-          placeholder={t.namePlaceholder}
-          autocomplete="nickname"
-          onInput={(e) => setValue((e.target as HTMLInputElement).value)}
-        />
-        <button class="btn small" type="submit">
-          {t.save}
-        </button>
-      </div>
-      {msg && (
-        <p class="form-msg" role="status">
-          {msg}
-        </p>
-      )}
-    </form>
-  );
-}
-
 export function Result(props: {
   run: RunView;
   stats: StatsResponse | null;
   displayName: string | null;
-  onName: (n: string | null) => void;
 }) {
   const { run } = props;
   const result = run.result!;
   const [board, setBoard] = useState<LeaderboardResponse | null>(null);
-  // The board is CDN-cached for 30 s. After a name change, skip the cache once so the player sees it.
-  const loadBoard = (fresh = false) => {
-    api<LeaderboardResponse>("GET", fresh ? `/api/leaderboard?fresh=${Date.now()}` : "/api/leaderboard").then(setBoard, () => {});
-  };
-  useEffect(() => loadBoard(), []);
+  useEffect(() => {
+    api<LeaderboardResponse>("GET", "/api/leaderboard").then(setBoard, () => {});
+  }, []);
 
   return (
     <main class={`result ${result.perfect ? "is-perfect" : "is-exploded"}`}>
@@ -217,16 +179,12 @@ export function Result(props: {
         </ol>
       </section>
 
-      <section class="card">
-        <NameForm
-          name={props.displayName}
-          onSaved={(n) => {
-            props.onName(n);
-            loadBoard(true);
-          }}
-        />
-      </section>
-      {board && <Board title={t.leaderboard} entries={board.entries.slice(0, 20)} />}
+      {props.displayName && (
+        <p class="player-name">
+          {t.playingAs} <strong>{props.displayName}</strong>
+        </p>
+      )}
+      {board && <Board title={t.leaderboard} entries={board.entries.slice(0, 20)} me={props.displayName} />}
     </main>
   );
 }

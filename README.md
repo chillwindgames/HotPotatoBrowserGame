@@ -133,8 +133,7 @@ Serverless routes under `/api`. All responses are JSON and carry `Cache-Control:
 | `POST /api/run/timeout` | The client reports that the fuse ran out. The server ends the round only if its own clock agrees. |
 | `GET /api/stats/today` | Daily stats: players, the killer round and how far players got. Cacheable for 60 s. |
 | `GET /api/leaderboard` | Today's global top 50. No player ids. Cacheable for 30 s. |
-| `GET /api/challenge/:code` | Resolves a challenge link to the challenger's display name and score for that day. |
-| `POST /api/me/name` | Sets or clears the optional display name (filtered, see section 12.2). |
+| `GET /api/challenge/:code` | Resolves a challenge link to the challenger's player name and score for that day. |
 | `GET /api/me` | Everything stored about the player (data export, downloaded as JSON). |
 | `DELETE /api/me` | Deletes the player and all their data, and clears the cookie. |
 | `GET /api/cron/daily` | Daily maintenance job (publishing and data retention). Needs the `CRON_SECRET` bearer token. |
@@ -194,7 +193,7 @@ Postgres tables (simplified):
 | `ladder` | `date`, `status` (draft, approved, published), `published_at` |
 | `category` | `ladder_date`, `round`, `title`, `rule`, `difficulty` |
 | `answer` | `category_id`, `canonical`, `aliases[]` |
-| `player` | `id` (random UUID), `display_name` (optional), `created_at`, `last_seen_date` |
+| `player` | `id` (random UUID), `display_name` (*as built:* a random, unique name given by the game, see section 10), `created_at`, `last_seen_date` |
 | `run` | `player_id`, `date`, `rounds_cleared`, `score`, `finished_at` |
 | `run_round` | `run_id`, `round`, `started_at`, `answered_at`, `accepted_answer`, `points` |
 | `league`, `league_member` | `league_id`, `name`, `invite_code`, `player_id` (*not built*: friend leagues are left out for now) |
@@ -217,7 +216,7 @@ Database migrations are versioned in this repository and run in continuous integ
 - The id is kept in one first-party cookie (`hp_pid`) with `Secure`, `HttpOnly`, `SameSite=Lax` and `__Host-` prefix, valid for 400 days. A copy in local storage helps restore it if the cookie is cleared. *As built:* there is no local storage copy. The cookie is `HttpOnly`, so scripts cannot read it, and a copy readable by scripts would undo that protection. The id is created only when the player starts their first run, not on a plain visit.
 - This lets the game enforce one run per day and keep streaks. It is strictly necessary for the service the player asked for, so it needs no consent banner (ePrivacy Directive, Article 5(3)).
 - **Optional sign-in (later):** email magic link or passkey, only to keep streaks across devices. It will be opt-in and will only store the email address needed to sign in.
-- **Display names** are optional, chosen by the player, filtered for abuse, and shown only on leaderboards and challenge links. *As built:* see section 12.2 for the filter.
+- **Player names:** *as built*, players cannot choose or type a name. When a player starts their first run, the server gives them a random name such as "Crispy Tater 4821": an adjective, a kitchen or potato word, and a 4-digit number (`src/server/player-names.ts`, about 13 million combinations, drawn with the platform's secure random source). A unique database index (`db/migrations/002_player_names.sql`) makes sure no two players share a name; on the rare clash the server draws again, up to five times. The word lists are hand-picked to be friendly, and every generated name is also passed through the display-name filter (section 12.2). The name is shown to the player on the result screen, highlighted on the leaderboard, and used on challenge links. It is never chosen by a person, so it cannot be offensive, impersonate anyone, or identify the player. This replaces the earlier optional, player-chosen display name (removed in December 2026 at Lauri's request; `POST /api/me/name` no longer exists).
 
 ## 11. Privacy and GDPR
 
@@ -233,7 +232,7 @@ The controller is the operator of Hot Potato (chillwindgames). For any question 
 | --- | --- | --- | --- |
 | Random player id (cookie) | One run per day, streaks, leaderboard entry | Performance of the service the player requests (Art. 6(1)(b)) | Until deleted by the player, or 13 months after the last visit |
 | Runs, round times and scores | Scoring, leaderboards, streaks, stats | Art. 6(1)(b) | Same as the player id |
-| Optional display name | Leaderboards and challenge links | Art. 6(1)(b) | Until changed or deleted |
+| Random player name, given by the game | Leaderboards and challenge links | Art. 6(1)(b) | Same as the player id |
 | Typed wrong answers | Not stored. Only the accepted answer is saved. | None needed | Not stored |
 | IP address | Security, rate limiting, abuse prevention | Legitimate interest in keeping the service secure (Art. 6(1)(f)) | Never stored by the game. Rate-limit keys use a keyed hash of the address that changes every day and expire within an hour. Hosting logs keep it for no more than 30 days. |
 | Settings on the device (sound on or off, calm motion, light or dark theme) | Remembering the player's choices | Strictly necessary for the requested service | In the browser's local storage until the player clears it. Never sent to the server. |
@@ -258,7 +257,7 @@ Players can use all GDPR rights: access (Art. 15), rectification (Art. 16), eras
 
 - **Download my data:** a JSON file of everything stored about the player (`GET /api/me`).
 - **Delete my data:** removes the player, runs and leaderboard entries immediately (`DELETE /api/me`). Backups age out within 7 days.
-- **Change or remove display name.**
+- **Rectification:** the player name is random and holds nothing about the person; a player who wants a new one can delete their data and play again.
 
 Anything else can be requested at chillwindgames@proton.me. Players can also complain to their national data protection authority.
 
@@ -275,7 +274,7 @@ Each processor has a data processing agreement under GDPR Article 28. Vercel, Ne
 
 ### 11.5 Children
 
-The game does not ask for age and collects no data that identifies a person. Display names are filtered, and there is no chat or messaging between players. If optional sign-in is added, it will require users to confirm they are old enough to consent in their country (GDPR Article 8, 13 to 16 depending on the member state).
+The game does not ask for age and collects no data that identifies a person. Players cannot type a name (the game gives each one a random name), and there is no chat or messaging between players. If optional sign-in is added, it will require users to confirm they are old enough to consent in their country (GDPR Article 8, 13 to 16 depending on the member state).
 
 ### 11.6 Accountability
 
@@ -299,7 +298,7 @@ The security baseline follows the OWASP Application Security Verification Standa
 
 ### 12.2 Application
 
-- Every input is validated against a schema and limited in size. Display names are length-limited, filtered and escaped on output.
+- Every input is validated against a schema and limited in size. *As built:* no free text from a player is ever shown to other players; names are generated by the server.
 - Database access uses parameterised queries only.
 - Errors returned to the client are generic. Details go to server logs without personal data.
 - Rate limits on every route, stricter on answer checking.
@@ -308,8 +307,8 @@ The security baseline follows the OWASP Application Security Verification Standa
 *As built:*
 
 - The headers are defined once in `src/server/headers.ts` and applied to every response by the Vercel routing config. The Content Security Policy has no `unsafe-inline` for scripts or styles, and the browser tests fail on any CSP violation.
-- Rate limits cover starting runs, answers, display names, data export (20 an hour) and data deletion (10 an hour); other read-only routes rely on CDN caching and Vercel's firewall. Limits are keyed by player and by a daily-rotating keyed hash of the IP address. If Redis cannot be reached the limits fall back to in-memory counters instead of letting everything through.
-- **Display names** (`src/server/names.ts`) must be 2 to 20 characters of Latin letters, digits, spaces and `. _ ' -`, contain a letter, and have at most 4 digits. Before checking, the name is normalised (Unicode NFKC, invisible and control characters removed, accents removed, look-alike digits and symbols such as `0`, `3`, `@` and `$` turned into letters, repeated letters collapsed, and letters spaced out like `f u c k` joined up). The result is checked against lists of slurs, sexual and violent terms in English, Finnish, Swedish, German, French, Spanish and Italian, hate-symbol numbers and links (the 4-digit cap also keeps out phone numbers), and names that impersonate staff (such as "admin", "moderator" or "official"). Short words are matched as whole words only, so place names such as Scunthorpe or Penistone pass. Names already saved are checked again every time they are shown, so a word added to the list later hides an old name too (it shows as "Anonymous potato"). The player only sees "Please pick a different name", never which rule matched.
+- Rate limits cover starting runs, answers, data export (20 an hour) and data deletion (10 an hour); other read-only routes rely on CDN caching and Vercel's firewall. Limits are keyed by player and by a daily-rotating keyed hash of the IP address. If Redis cannot be reached the limits fall back to in-memory counters instead of letting everything through.
+- **Name filter** (`src/server/names.ts`): players no longer type names (section 10), but the filter is kept as a second safety net. Every generated name must pass it, and stored names are checked again whenever they are shown. A name must be 2 to 20 characters of Latin letters, digits, spaces and `. _ ' -`, contain a letter, and have at most 4 digits. Before checking, the name is normalised (Unicode NFKC, invisible and control characters removed, accents removed, look-alike digits and symbols such as `0`, `3`, `@` and `$` turned into letters, repeated letters collapsed, and letters spaced out like `f u c k` joined up). The result is checked against lists of slurs, sexual and violent terms in English, Finnish, Swedish, German, French, Spanish and Italian, hate-symbol numbers and links (the 4-digit cap also keeps out phone numbers), and names that impersonate staff (such as "admin", "moderator" or "official"). Short words are matched as whole words only, so place names such as Scunthorpe or Penistone pass. A stored name that fails the current filter shows as "Anonymous potato" (or "A friend" on a challenge link).
 - Errors in logs carry no player ids, IP addresses or email addresses: messages are passed through a redaction step and cut to 300 characters.
 - The cron route compares its bearer token in constant time.
 

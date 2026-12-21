@@ -9,6 +9,7 @@ import type {
   ChallengeResponse,
   LeaderboardResponse,
   RunView,
+  StartResponse,
   StateResponse,
   StatsResponse,
 } from "../shared/api-types.ts";
@@ -28,9 +29,10 @@ import {
   type PlayerRecord,
   type RunRecord,
 } from "./game.ts";
-import { cleanDisplayName, displayableName } from "./names.ts";
+import { displayableName } from "./names.ts";
+import { randomPlayerName } from "./player-names.ts";
 import type { RateLimiter } from "./ratelimit.ts";
-import { ANONYMOUS_NAME, isFinished, type Store } from "./store.ts";
+import { ANONYMOUS_NAME, isFinished, NameTakenError, type Store } from "./store.ts";
 
 export interface Deps {
   store: Store;
@@ -44,6 +46,8 @@ export interface Deps {
   secureCookies: boolean;
   /** Where players send data requests (CONTACT_EMAIL), shown in the data export. */
   contactEmail?: string | null;
+  /** Makes a new player's random name. Defaults to randomPlayerName; tests pass their own. */
+  playerName?: () => string;
 }
 
 export const COOKIE = "__Host-hp_pid";
@@ -362,10 +366,20 @@ route("POST", /^\/api\/run\/start$/, async (req, deps) => {
   }
   headers["Set-Cookie"] = setCookieHeader(deps, playerId);
   const run = newRun({ id: crypto.randomUUID(), playerId, date, shareCode: randomCode(10), now });
-  const started = await deps.store.startRun(run);
+  // New players get a random, unique name (README section 10). A clash is very
+  // unlikely (about 13 million names), so a few retries are plenty.
+  let started: Awaited<ReturnType<Store["startRun"]>> | null = null;
+  for (let attempt = 0; !started; attempt++) {
+    try {
+      started = await deps.store.startRun(run, (deps.playerName ?? randomPlayerName)());
+    } catch (e) {
+      if (!(e instanceof NameTakenError) || attempt >= 4) throw e;
+    }
+  }
   if (!started.created && settle(started.run, now)) await deps.store.saveRun(started.run);
   const view = await viewFor(deps, started.run, started.player, ladder);
-  return json({ created: started.created, run: view }, started.created ? 201 : 200, headers);
+  const body: StartResponse = { created: started.created, run: view, displayName: displayableName(started.player.displayName) };
+  return json(body, started.created ? 201 : 200, headers);
 });
 
 route("POST", /^\/api\/run\/answer$/, async (req, deps) => {
@@ -432,21 +446,6 @@ route("GET", /^\/api\/challenge\/([a-z0-9]{1,16})$/, async (_req, deps, [code]) 
     perfect: run.status === "perfect",
   };
   return json(body, 200, { "Cache-Control": "public, max-age=60, s-maxage=300" });
-});
-
-route("POST", /^\/api\/me\/name$/, async (req, deps) => {
-  const body = await readJson(req, z.object({ name: z.string().max(80).nullable() }));
-  const playerId = readPlayerId(req, deps);
-  if (!playerId) throw new HttpError(409, "no_player", "Play a round first.");
-  await limit(deps, `name:${playerId}`, 10, 3600);
-  let name: string | null = null;
-  if (body.name !== null && body.name.trim() !== "") {
-    const cleaned = cleanDisplayName(body.name);
-    if (!cleaned.ok) throw new HttpError(400, "bad_name", cleaned.reason);
-    name = cleaned.name;
-  }
-  await deps.store.setDisplayName(playerId, name, gameDate(deps.now()));
-  return json({ displayName: name });
 });
 
 route("GET", /^\/api\/me$/, async (req, deps) => {

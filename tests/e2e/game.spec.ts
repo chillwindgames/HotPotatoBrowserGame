@@ -23,13 +23,13 @@ test("a perfect day: all 10 rounds, the result, the share text and the leaderboa
   await expect(page.locator(".reveal-list > li")).toHaveCount(10);
   await expect(page.locator(".reveal-list")).toContainText(answerFor(10));
 
-  // The run is on today's leaderboard.
-  await expect(page.locator(".board-list")).toContainText("Anonymous potato");
-
-  // Choosing a name shows it on the board.
-  await page.getByLabel("Name on the leaderboard").fill("Spud Tester");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".board-list")).toContainText("Spud Tester");
+  // The player was given a random name, and their run is on today's board under it, highlighted.
+  const name = (await page.locator(".player-name strong").innerText()).trim();
+  expect(name).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+ [1-9]\d{3}$/);
+  await expect(page.locator(".board-list li.me")).toContainText(name);
+  // There is no way to type a custom name.
+  await expect(page.getByLabel("Name on the leaderboard")).toHaveCount(0);
+  await expect(page.locator(".result input")).toHaveCount(0);
 
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);

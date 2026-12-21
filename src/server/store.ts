@@ -25,10 +25,12 @@ export interface Store {
 
   getPlayerAndRun(playerId: string, date: string): Promise<{ player: PlayerRecord | null; run: RunRecord | null }>;
   /**
-   * Creates the player if needed, updates their streak for `date`, and inserts
-   * `run` unless they already have one that day. Returns the run that exists.
+   * Creates the player if needed (named `newPlayerName`), updates their streak
+   * for `date`, and inserts `run` unless they already have one that day.
+   * Returns the run that exists. Throws NameTakenError if a new player's name
+   * already belongs to someone else; the caller retries with another name.
    */
-  startRun(run: RunRecord): Promise<{ player: PlayerRecord; run: RunRecord; created: boolean }>;
+  startRun(run: RunRecord, newPlayerName: string): Promise<{ player: PlayerRecord; run: RunRecord; created: boolean }>;
   /** Saves the run if its version still matches (optimistic locking). Bumps the version. */
   saveRun(run: RunRecord): Promise<boolean>;
 
@@ -38,7 +40,6 @@ export interface Store {
   leaderboard(date: string, limit: number, now: number): Promise<LeaderboardEntry[]>;
   challenge(shareCode: string): Promise<{ run: RunRecord; displayName: string | null } | null>;
 
-  setDisplayName(playerId: string, name: string | null, today: string): Promise<void>;
   exportPlayer(playerId: string): Promise<PlayerExport | null>;
   deletePlayer(playerId: string): Promise<boolean>;
   /** Deletes players not seen since before `cutoffDate`. Returns how many. */
@@ -46,6 +47,14 @@ export interface Store {
 }
 
 export const ANONYMOUS_NAME = "Anonymous potato";
+
+/** A new player's random name is already taken (names are unique). */
+export class NameTakenError extends Error {
+  constructor() {
+    super("Player name already taken");
+    this.name = "NameTakenError";
+  }
+}
 
 /** A finished run, or an active one whose fuse has long burned out (abandoned tab). */
 export function isFinished(run: RunRecord, now: number): boolean {
@@ -101,11 +110,14 @@ export class MemoryStore implements Store {
     return { player: player && clone(player), run: run && clone(run) };
   }
 
-  async startRun(run: RunRecord) {
+  async startRun(run: RunRecord, newPlayerName: string) {
     const existingPlayer = this.players.get(run.playerId);
+    if (!existingPlayer && [...this.players.values()].some((p) => p.displayName === newPlayerName)) {
+      throw new NameTakenError();
+    }
     let player: PlayerRecord = existingPlayer ?? {
       id: run.playerId,
-      displayName: null,
+      displayName: newPlayerName,
       createdAt: run.createdAt,
       lastSeenDate: run.date,
       lastPlayedDate: null,
@@ -179,29 +191,6 @@ export class MemoryStore implements Store {
       }
     }
     return null;
-  }
-
-  private ensurePlayer(playerId: string, today: string): PlayerRecord {
-    let p = this.players.get(playerId);
-    if (!p) {
-      p = {
-        id: playerId,
-        displayName: null,
-        createdAt: Date.now(),
-        lastSeenDate: today,
-        lastPlayedDate: null,
-        streak: 0,
-        bestStreak: 0,
-        perfectDays: 0,
-      };
-      this.players.set(playerId, p);
-    }
-    p.lastSeenDate = today;
-    return p;
-  }
-
-  async setDisplayName(playerId: string, name: string | null, today: string) {
-    this.ensurePlayer(playerId, today).displayName = name;
   }
 
   async exportPlayer(playerId: string): Promise<PlayerExport | null> {

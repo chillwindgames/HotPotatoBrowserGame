@@ -5,19 +5,19 @@ process special-category data, does not profile or monitor players systematicall
 and does not make automated decisions with legal effect. This short assessment is
 kept anyway and updated whenever a feature touches personal data.
 
-Last reviewed: 21 December 2026, after friend leagues were removed and the name filter was tightened.
+Last reviewed: 21 December 2026, after player-chosen names were replaced by random names.
 
 ## 1. What is processed
 
 A random player id in a cookie, the player's daily runs and scores, streak counters,
-and an optional display name. IP addresses are used only as a
+and a random player name given by the game. IP addresses are used only as a
 daily-changing keyed hash for rate limits. Details: [record of processing](ropa.md).
 
 ## 2. Necessity and proportionality
 
 | Question | Answer |
 | --- | --- |
-| Is every item needed? | Yes. The id enforces one run per day and keeps streaks. Runs are the game itself. Names are optional and off by default. Friend leagues were left out of the first version, so no league data is processed. |
+| Is every item needed? | Yes. The id enforces one run per day and keeps streaks. Runs are the game itself. The random player name is needed to show a leaderboard; it is generated, not chosen, so it holds nothing about the person. Friend leagues were left out of the first version, so no league data is processed. |
 | Could less be collected? | Wrong guesses, IP addresses, device data and analytics are deliberately not stored. The player id is created only when a run starts, not on a visit. |
 | Are retention limits enforced? | Yes, automatically: inactive players are deleted after 13 months by the daily job; rate-limit keys expire within an hour. |
 | Can players exercise their rights? | Export and deletion are self-service in Settings and take effect immediately. Other requests go to the contact address. |
@@ -28,7 +28,7 @@ daily-changing keyed hash for rate limits. Details: [record of processing](ropa.
 | Risk | Likelihood | Severity | Measures | Residual |
 | --- | --- | --- | --- | --- |
 | Someone links a player id to a real person | Low | Low | The id is random and holds nothing about the person. Names are optional and shown only with a score. | Low |
-| Offensive, impersonating or identifying display names | Medium | Low | Latin letters only, at most 4 digits (no phone numbers), no links; a multilingual word filter that also catches look-alike spellings and spaced-out letters; staff-like names refused; saved names re-checked every time they are shown; names can be cleared; abuse reports to the contact address. | Low |
+| Offensive, impersonating or identifying player names | Low | Low | Players cannot type a name: the server draws one from hand-picked friendly word lists, unique per player. Every generated name also passes the multilingual name filter, and stored names are re-checked when shown. | Very low |
 | Database breach | Low | Low | Very little data, EU hosting, TLS, least-privilege secrets, parameterised SQL, 2FA on all accounts, breach procedure (Art. 33/34). | Low |
 | Cross-site request forgery or session theft | Low | Medium | `__Host-` HttpOnly SameSite cookies, Origin and `Sec-Fetch-Site` checks, strict CSP with no inline code and Trusted Types, cross-origin isolation headers. | Low |
 | Tracking through third parties | — | — | None loaded: no third-party scripts, fonts, embeds or analytics. | None |
@@ -50,4 +50,5 @@ The processing is low risk. No consultation with a supervisory authority is need
 ## Change log
 
 - 2026-12-21: first assessment, written with the first playable version.
+- 2026-12-21: player-chosen display names replaced by random generated names.
 - 2026-12-21: friend leagues removed; name filter, log redaction and browser isolation measures added.
