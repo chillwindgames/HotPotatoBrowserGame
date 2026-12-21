@@ -24,7 +24,7 @@ This README is the technical design. It covers how the game is built, how answer
 10. [Player identity](#10-player-identity)
 11. [Privacy and GDPR](#11-privacy-and-gdpr)
 12. [Security](#12-security)
-13. [Reliability and operations](#13-reliability-and-operations)
+13. [Reliability, scaling and operations](#13-reliability-scaling-and-operations)
 14. [Content pipeline](#14-content-pipeline)
 15. [Cost](#15-cost)
 16. [Build order](#16-build-order)
@@ -279,15 +279,99 @@ The security baseline follows the OWASP Application Security Verification Standa
 
 A `/.well-known/security.txt` file points security researchers to chillwindgames@proton.me. Reports are acknowledged within 3 working days.
 
-## 13. Reliability and operations
+## 13. Reliability, scaling and operations
 
 - **Ladders are published ahead of time.** Each day's ladder is approved and loaded into the database at least 7 days in advance. The midnight UTC job only flips its status to published, so a failed job cannot leave players without a game, and a second scheduled check retries it.
 - **Idempotent writes.** Each answer and run submission carries a client-generated request id, so a retried request after a network blip is never counted twice.
 - **Resilient runs.** If the connection drops mid-round, the client retries with backoff. The server's round clock keeps running, so a dropped connection cannot be used to pause the fuse, but a reload resumes the run where it stands.
 - **Graceful degradation.** If Redis is unavailable, leaderboards show the last cached version while play continues on Postgres.
-- **Backups.** Neon point-in-time restore covers at least the last 7 days. Restores are tested once per quarter.
+- **Backups.** Neon point-in-time restore covers 6 hours on the free plan and up to 7 days on the paid Launch plan, which the game moves to before the public launch (section 13.1). Restores are tested once per quarter.
 - **Monitoring.** Vercel logs and runtime error alerts, an uptime check on the API every minute, and an alert if a day's ladder is not published by 00:05 UTC.
 - **Environments.** Every pull request gets a Vercel preview deployment with its own test database branch. Production deploys only from `main`.
+
+### 13.1 Scaling
+
+Vercel, Neon and Upstash all scale automatically, so there are no servers to resize by hand. What limits growth is the free-tier quotas and a few hot spots. The figures below were checked against each provider's documentation in December 2026 and should be re-checked before relying on them.
+
+**Free-tier quotas and what happens when they run out**
+
+| Service | Free quota per month | If it runs out |
+| --- | --- | --- |
+| Vercel Hobby | 1,000,000 function invocations, 4 hours of active CPU, 100 GB data transfer, 1,000,000 CDN requests | The feature is paused, usually for 30 days. For a daily game this means downtime. |
+| Neon Free | 100 compute-hours (about 400 hours of the smallest 0.25-unit compute), 1 GB storage, 6 hours of point-in-time restore | The database is suspended until the next month. No data is lost, but the game cannot run. |
+| Upstash Free | 500,000 commands, 250 MB data, 10 GB bandwidth | Pay-as-you-go must be enabled to continue, at $0.20 per 100,000 commands. |
+
+**Request budget per run.** A typical run reaches about round 6 with one or two guesses per round. With the API in section 5, that is roughly 20 function calls: start, about 3 per round (start round, guesses, the odd confirmation), then result, stats and leaderboard. Targets:
+
+- At most 20 function calls per run. Merging "start next round" into the response to a correct answer would bring this down to about 14.
+- At most 15 Redis commands per run. Only the answer route is rate limited in Redis, with one command per request, and leaderboard updates happen once per run. Other routes rely on Vercel's firewall rules and on database constraints.
+- At most 2 database queries per function call, and no database query for answer checking (see below).
+
+**Which quota binds first.** At those budgets the free tiers cover roughly:
+
+| Quota | Runs per month | Daily players (about) |
+| --- | --- | --- |
+| Vercel 1,000,000 invocations at 20 per run | 50,000 | 1,600 |
+| Upstash 500,000 commands at 15 per run | 33,000 | 1,100 |
+| Neon 100 compute-hours | The database scales to zero after 5 idle minutes, but players around the world keep it awake most of the day, so the quota lasts about 2 to 3 weeks of steady play | — |
+
+So the first upgrades are:
+
+1. **Neon Launch (pay per use, no monthly minimum) before the public launch.** It removes the risk of the database being suspended mid-month and extends point-in-time restore from 6 hours to up to 7 days. A small compute running all month costs about $19 (180 compute-hours at $0.106).
+2. **Upstash pay-as-you-go** at the same time. It costs nothing until the free 500,000 commands are used up.
+3. **Vercel Pro ($20 per month) when daily players approach about 1,000**, or before any commercial use. A Hobby pause would take the game offline, so usage alerts at 50% and 75% of each quota are checked weekly while on Hobby.
+
+**The daily rush.** A new ladder appears for everyone at midnight UTC, and shares on social media cause sudden spikes. To absorb them:
+
+- The app shell (HTML, JavaScript, CSS, art and sounds) is static, served from Vercel's CDN with long cache lifetimes and file-name hashing, and cached on the device by the service worker. A spike of new visitors costs CDN requests, not function calls.
+- Non-secret responses are cached at the CDN for a short time: daily stats for 60 seconds and the global leaderboard for 30 seconds.
+- Game content is never cached at the CDN, because it is secret (section 6).
+
+**Answer checking in memory.** The first answer check on a new serverless instance loads that day's normalised answer sets from Postgres into memory, keyed by date. Later checks on the same instance need no database query. Vercel reuses warm instances across many requests, so most checks hit memory. The cache is dropped when the date changes.
+
+**Database connections.** Serverless functions open many short-lived connections, which can exhaust a normal Postgres server. The API always connects through Neon's pooled connection string (the `-pooler` host name), which accepts up to 10,000 client connections and shares a small number of real database connections between them. Each function keeps one pooled client per instance and reuses it.
+
+**Leaderboards at scale.** Redis sorted sets give rank lookups in logarithmic time, so a board with a million players is as quick as one with a hundred. Only the top 100 and the player's own position are ever returned.
+
+**Rough monthly cost as the game grows** (order of magnitude only):
+
+| Daily players | Vercel | Neon | Upstash | Total |
+| --- | --- | --- | --- | --- |
+| Up to 1,000 | Free | About $19 | Free | About $20 |
+| 10,000 | Pro, about $20 to $40 | About $20 to $40 | About $10 | About $50 to $90 |
+| 100,000 | Pro, about $100 to $300 | About $60 to $150 | About $90 | About $250 to $550 |
+
+### 13.2 Load testing
+
+Load tests check that the game behaves correctly under a spike, not only that it is fast. They use [k6](https://k6.io), an open-source load-testing tool whose scripts are written in JavaScript and kept in `loadtest/` in this repository.
+
+**Where tests run**
+
+- **Locally, for capacity and correctness.** The API runs on a laptop or in GitHub Actions against Postgres and Redis in Docker. This costs nothing, does not touch any quota, and can be run as often as needed.
+- **Against a Vercel preview deployment, for real-world latency.** The preview uses its own Neon branch database, its own Upstash database and a fake ladder, so production data and quotas are never touched. These runs are kept small, because every simulated request counts against the same monthly quotas as real players (a 10,000-run test uses about 200,000 function calls, a fifth of the Hobby quota).
+- Production is never load tested.
+
+**Simulated players.** Each virtual player follows a realistic run: start, then for each round think for 2 to 10 seconds, sometimes send a wrong guess or a typo that triggers a near miss, confirm it, and either answer correctly or let the fuse run out. Then it fetches the result, stats and leaderboard.
+
+**Scenarios**
+
+| Scenario | Shape | What it proves |
+| --- | --- | --- |
+| Baseline | Steady expected daily traffic for 10 minutes | Latency targets hold under normal use. |
+| Midnight spike | From 0 to 10 times the baseline in 60 seconds, held for 5 minutes | Cold starts, pooled connections and the answer cache cope with the rush. |
+| Viral surge | Doubling every 2 minutes until errors appear (local only) | Where the system first breaks, and which part breaks first. |
+| Soak | Baseline for 1 hour (local only) | No memory leaks, connection leaks or slowdowns over time. |
+| Abuse | One player sending answers as fast as possible, plus repeated run starts | Rate limits and the one-run-per-day rule hold. |
+
+**Pass criteria**
+
+- 95% of answer checks complete in under 150 ms from Europe, and 99% in under 400 ms.
+- Fewer than 0.1% of requests fail, not counting deliberate rate-limit rejections.
+- No player ever gets two runs on the same day, and no retried request is counted twice. This is checked against the database after each test.
+- Every leaderboard total matches the scores stored in Postgres.
+- Function calls and Redis commands per run stay within the budget in section 13.1.
+
+**When to run them:** before the public launch, before any feature that adds API routes or database queries, and after changes to answer checking. Results are summarised in the pull request that triggered them.
 
 ## 14. Content pipeline
 
@@ -303,9 +387,9 @@ At launch everything runs on free tiers:
 
 | Service | Plan at launch | When to upgrade |
 | --- | --- | --- |
-| Vercel | Hobby (free) | Before any commercial use (ads, merch, payments), since Hobby is for non-commercial projects, or when usage limits are reached. Pro is $20 per month. |
-| Neon Postgres | Free | When storage or compute hours run out. |
-| Upstash Redis | Free | When daily commands exceed the free allowance. Pay-as-you-go after that. |
+| Vercel | Hobby (free) | Before any commercial use (ads, merch, payments), since Hobby is for non-commercial projects, or when daily players approach about 1,000, because a Hobby quota overrun pauses the site (section 13.1). Pro is $20 per month. |
+| Neon Postgres | Free during development | Move to Launch (pay per use) before the public launch, so the database is never suspended mid-month. See section 13.1. |
+| Upstash Redis | Free | Turn on pay-as-you-go before the public launch. It costs nothing until the 500,000 free commands per month are used. |
 | Domain | About €10 to €15 per year | — |
 | Proton Mail | Free | — |
 
