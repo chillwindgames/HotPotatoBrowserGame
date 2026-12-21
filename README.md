@@ -86,7 +86,7 @@ Measurable targets:
 - All compute and storage run in EU regions (Vercel `fra1`, Neon `aws-eu-central-1`, Upstash `eu-central-1`), so player data stays in the EU at rest.
 - The code is open in this public repository. Game content (categories and answers) is never stored here; see [section 6](#6-keeping-questions-and-answers-secret).
 
-*As built:* the whole API is one Node.js function (`src/server/http.ts`, a single Web-standard `Request → Response` handler) deployed through Vercel's [Build Output API](https://vercel.com/docs/build-output-api) in `fra1`. One function keeps cold starts rare and stays far below the Hobby plan's function limits. Redis is used only for rate limits; leaderboards and round timers live in Postgres (see sections 8 and 9).
+*As built:* the whole API is one Node.js function (`src/server/http.ts`, a single Web-standard `Request → Response` handler) deployed through Vercel's [Build Output API](https://vercel.com/docs/build-output-api) in `fra1`. One function keeps cold starts rare and stays far below the plan's function limits. Redis is used only for rate limits; leaderboards and round timers live in Postgres (see sections 8 and 9).
 
 ## 4. Frontend
 
@@ -127,7 +127,8 @@ Serverless routes under `/api`. All responses are JSON and carry `Cache-Control:
 
 | Method and route | Purpose |
 | --- | --- |
-| `GET /api/health` | Liveness check for uptime monitoring. |
+| `GET /api/health` | Quick health check for uptime monitoring: Redis and recent server errors. Answers 503 when something is wrong. Never touches the database. |
+| `GET /api/health/full` | Full health check: also the database, today's ladder, the daily job and the days of ladders left (section 13.3). |
 | `GET /api/run/state` | Today's date and puzzle number, the server clock, and the player's run if they have one (to resume after a reload). |
 | `POST /api/run/start` | Starts today's run, or returns the existing one: one run per player per day. Returns only round 1's category and rule, with the server time the fuse lights. |
 | `POST /api/run/answer` | Checks one typed answer for the current round. Returns `correct`, `wrong`, `near_miss` with a suggested correction, or `too_late`. A correct answer also returns the next round's category and when its fuse lights, so there is no separate "start round" call. |
@@ -230,13 +231,13 @@ Database migrations are versioned in this repository and run in continuous integ
 - Round details are a small JSON array on the `run` row instead of a `run_round` table, so each API call is one read and at most one write. The row also holds the pending near-miss suggestion, the attempt count, the last request id and its outcome (for safe retries; the rest of the response is rebuilt from the row, which keeps up to about 3 kB per run out of the database), a share code for challenge links, and an `expires_at` time after which an abandoned run counts as exploded.
 - Streaks, best streak and perfect days are counters on `player`.
 - There is no `daily_stats` table yet. Stats are computed from `run` with an index on date and score and cached at the CDN for 60 s.
-- Redis holds only rate-limit counters (`rl:{scope}:{key}`, each with an expiry). Leaderboards are read from Postgres and cached at the CDN for 30 s, which is cheaper at launch scale than keeping sorted sets in step. If Redis is unreachable, each function instance falls back to its own in-memory limits, so limits never switch off and play continues. Production refuses to start without Upstash configured.
+- Redis holds only rate-limit counters (`rl:{scope}:{key}`) and server error counts (`mon:err:{window}`), each with an expiry. Leaderboards are read from Postgres and cached at the CDN for 30 s, which is cheaper at launch scale than keeping sorted sets in step. If Redis is unreachable, each function instance falls back to its own in-memory limits, so limits never switch off and play continues. Production refuses to start without Upstash configured.
 
 ## 10. Player identity
 
 - **No sign-up to play.** On first visit the server creates a random player id (UUID v4). It contains nothing about the person.
-- The id is kept in one first-party cookie (`hp_pid`) with `Secure`, `HttpOnly`, `SameSite=Lax` and `__Host-` prefix, valid for 400 days. A copy in local storage helps restore it if the cookie is cleared. *As built:* there is no local storage copy. The cookie is `HttpOnly`, so scripts cannot read it, and a copy readable by scripts would undo that protection. The id is created only when the player starts their first run, not on a plain visit.
-- This lets the game enforce one run per day and keep streaks. It is strictly necessary for the service the player asked for, so it needs no consent banner (ePrivacy Directive, Article 5(3)).
+- The id is kept in one first-party cookie (`hp_pid`) with `Secure`, `HttpOnly`, `SameSite=Lax` and `__Host-` prefix, valid for 400 days from the last run started. A copy in local storage helps restore it if the cookie is cleared. *As built:* there is no local storage copy. The cookie is `HttpOnly`, so scripts cannot read it, and a copy readable by scripts would undo that protection. The id is created only when the player starts their first run, not on a plain visit.
+- This lets the game enforce one run per day and keep streaks. It is strictly necessary for the service the player asked for, so it needs no consent banner (ePrivacy Directive, Article 5(3)). A browser test (`tests/e2e/site.spec.ts`) fails if any other cookie or stored value appears, if the cookie is set before a run starts, or if a page contacts another site.
 - **Optional sign-in (later):** email magic link or passkey, only to keep streaks across devices. It will be opt-in and will only store the email address needed to sign in.
 - **Player names:** *as built*, players cannot choose or type a name. When a player starts their first run, the server gives them a random name such as "Crispy Tater 4821": an adjective, a kitchen or potato word, and a 4-digit number (`src/server/player-names.ts`, about 13 million combinations, drawn with the platform's secure random source). A unique database index (`db/migrations/002_player_names.sql`) makes sure no two players share a name; on the rare clash the server draws again, up to five times. The word lists are hand-picked to be friendly, and every generated name is also passed through the display-name filter (section 12.2). The name is shown to the player on the result screen, highlighted on the leaderboard, and used on challenge links. It is never chosen by a person, so it cannot be offensive, impersonate anyone, or identify the player. This replaces the earlier optional, player-chosen display name (removed in December 2026 at Lauri's request; `POST /api/me/name` no longer exists).
 
@@ -252,11 +253,13 @@ The controller is the operator of Hot Potato (chillwindgames). For any question 
 
 | Data | Purpose | Legal basis | Retention |
 | --- | --- | --- | --- |
-| Random player id (cookie) | One run per day, streaks, leaderboard entry | Performance of the service the player requests (Art. 6(1)(b)) | Until deleted by the player, or 13 months after the last visit |
+| Random player id (cookie) | One run per day, streaks, leaderboard entry | Performance of the service the player requests (Art. 6(1)(b)) | Until deleted by the player, or 13 months after the last run is started |
+| Guess count and any open "did you mean" suggestion in the current round, and the result of the last answer (runs from before 22 December 2026 may hold the whole last reply) | Guess limit, resuming a run, safe retries | Art. 6(1)(b) | Part of the run, same as the player id |
+| Rate-limit counters that use the player id | Preventing automated guessing | Legitimate interest in a fair and secure game (Art. 6(1)(f)) | In Redis, at most one hour |
 | Runs, round times and scores | Scoring, leaderboards, streaks, stats | Art. 6(1)(b) | Same as the player id |
 | Random player name, given by the game | Leaderboards and challenge links | Art. 6(1)(b) | Same as the player id |
 | Typed wrong answers | Not stored. Only the accepted answer is saved. | None needed | Not stored |
-| IP address | Security, rate limiting, abuse prevention | Legitimate interest in keeping the service secure (Art. 6(1)(f)) | Never stored by the game. Rate-limit keys use a keyed hash of the address that changes every day and expire within an hour. Hosting logs keep it for no more than 30 days. |
+| IP address | Security, rate limiting, abuse prevention | Legitimate interest in keeping the service secure (Art. 6(1)(f)) | Never stored by the game. Rate-limit keys use a keyed hash of the address that changes every day and expire within an hour. Hosting logs keep it for no more than 30 days. The hosting dashboard shows them for one day (section 13.3). |
 | Settings on the device (sound on or off, calm motion, light or dark theme) | Remembering the player's choices | Strictly necessary for the requested service | In the browser's local storage until the player clears it. Never sent to the server. |
 | Optional sign-in email (later) | Restoring a player across devices | Art. 6(1)(b) | Until the account is deleted |
 | Emails sent to the contact address | Answering the request | Art. 6(1)(c) legal obligation, or Art. 6(1)(f) | Deleted 12 months after the request is closed |
@@ -270,6 +273,8 @@ We do **not**:
 - sell or share data with anyone for marketing,
 - profile players or make automated decisions with legal effect,
 - ask for name, age, location or any special category of data.
+
+*As built:* there is no product analytics. The daily stats, counted from runs on the server, answer how many people play and where they fail. Browser crash reports are left out too: reading them from a player's device is not strictly necessary for the game, so it would need consent.
 
 Product analytics, if added, will be cookieless and aggregated (for example Vercel Web Analytics), and will be listed here before it goes live.
 
@@ -289,10 +294,10 @@ Anything else can be requested at chillwindgames@proton.me. Players can also com
 | --- | --- | --- |
 | Vercel Inc. | Hosting, CDN, serverless functions, logs | EU region for functions; global edge network for static files |
 | Neon Inc. | Postgres database | EU (Frankfurt) |
-| Upstash Inc. | Redis for rate limits (*as built*; leaderboards are in Postgres) | EU (Frankfurt) |
+| Upstash Inc. | Redis for rate limits and error counts (*as built*; leaderboards are in Postgres) | EU (Frankfurt) |
 | Proton AG | Contact email | Switzerland (EU adequacy decision) |
 
-Each processor has a data processing agreement under GDPR Article 28. Vercel, Neon and Upstash are US companies. Transfers are covered by the EU-US Data Privacy Framework where the company is certified, and by Standard Contractual Clauses otherwise. Any new processor is added to this table before it receives data.
+Each processor must be bound by a data processing agreement under GDPR Article 28. [Vercel's agreement](https://vercel.com/legal/dpa) covers customers on its Pro and Enterprise plans; the game is on Pro. Vercel, Neon and Upstash are US companies. Transfers are covered by the EU-US Data Privacy Framework where the company is certified, and by Standard Contractual Clauses otherwise. Any new processor is added to this table before it receives data.
 
 ### 11.5 Children
 
@@ -331,7 +336,7 @@ The security baseline follows the OWASP Application Security Verification Standa
 - The headers are defined once in `src/server/headers.ts` and applied to every response by the Vercel routing config. The Content Security Policy has no `unsafe-inline` for scripts or styles, and the browser tests fail on any CSP violation.
 - Rate limits cover starting runs, answers, data export (20 an hour) and data deletion (10 an hour); other read-only routes rely on CDN caching and Vercel's firewall. Limits are keyed by player and by a daily-rotating keyed hash of the IP address. If Redis cannot be reached the limits fall back to in-memory counters instead of letting everything through.
 - **Name filter** (`src/server/names.ts`): players no longer type names (section 10), but the filter is kept as a second safety net. Every generated name must pass it, and stored names are checked again whenever they are shown. A name must be 2 to 20 characters of Latin letters, digits, spaces and `. _ ' -`, contain a letter, and have at most 4 digits. Before checking, the name is normalised (Unicode NFKC, invisible and control characters removed, accents removed, look-alike digits and symbols such as `0`, `3`, `@` and `$` turned into letters, repeated letters collapsed, and letters spaced out like `f u c k` joined up). The result is checked against lists of slurs, sexual and violent terms in English, Finnish, Swedish, German, French, Spanish and Italian, hate-symbol numbers and links (the 4-digit cap also keeps out phone numbers), and names that impersonate staff (such as "admin", "moderator" or "official"). Short words are matched as whole words only, so place names such as Scunthorpe or Penistone pass. A stored name that fails the current filter shows as "Anonymous potato" (or "A friend" on a challenge link).
-- Errors in logs carry no player ids, IP addresses or email addresses: messages are passed through a redaction step and cut to 300 characters.
+- Errors in logs carry no player ids, IP addresses, email addresses, URLs or tokens: messages are passed through a redaction step and cut to 300 characters.
 - The cron route compares its bearer token in constant time.
 
 ### 12.3 Secrets and access
@@ -360,7 +365,7 @@ A `/.well-known/security.txt` file points security researchers to chillwindgames
 - **Resilient runs.** If the connection drops mid-round, the client retries with backoff. The server's round clock keeps running, so a dropped connection cannot be used to pause the fuse, but a reload resumes the run where it stands.
 - **Graceful degradation.** If Redis is unavailable, leaderboards show the last cached version while play continues on Postgres. *As built:* leaderboards do not use Redis at all, and if Redis is unreachable the rate limits fall back to per-instance in-memory counters, so play and boards carry on and the limits never switch off.
 - **Backups.** Neon point-in-time restore covers 6 hours on the free plan and up to 7 days on the paid Launch plan, which the game moves to before the public launch (section 13.1). Restores are tested once per quarter.
-- **Monitoring.** Vercel logs and runtime error alerts, an uptime check on the API every minute, and an alert if a day's ladder is not published by 00:05 UTC.
+- **Monitoring.** See [section 13.3](#133-monitoring-and-logs).
 - **Environments.** Every pull request gets a Vercel preview deployment with its own test database branch. Production deploys only from `main`.
 
 ### 13.1 Scaling
@@ -371,7 +376,7 @@ Vercel, Neon and Upstash all scale automatically, so there are no servers to res
 
 | Service | Free quota per month | If it runs out |
 | --- | --- | --- |
-| Vercel Hobby | 1,000,000 function invocations, 4 hours of active CPU, 100 GB data transfer, 1,000,000 CDN requests | The feature is paused, usually for 30 days. For a daily game this means downtime. |
+| Vercel Hobby (used until 21 December 2026, now Pro) | 1,000,000 function invocations, 4 hours of active CPU, 100 GB data transfer, 1,000,000 CDN requests | The feature is paused, usually for 30 days. For a daily game this means downtime. |
 | Neon Free | 100 compute-hours (about 400 hours of the smallest 0.25-unit compute), 1 GB storage, 6 hours of point-in-time restore | The database is suspended until the next month. No data is lost, but the game cannot run. |
 | Upstash Free | 500,000 commands, 250 MB data, 10 GB bandwidth | Pay-as-you-go must be enabled to continue, at $0.20 per 100,000 commands. |
 
@@ -395,7 +400,7 @@ So the first upgrades are:
 
 1. **Neon Launch (pay per use, no monthly minimum) before the public launch.** It removes the risk of the database being suspended mid-month and extends point-in-time restore from 6 hours to up to 7 days. A small compute running all month costs about $19 (180 compute-hours at $0.106).
 2. **Upstash pay-as-you-go** at the same time. It costs nothing until the free 500,000 commands are used up.
-3. **Vercel Pro ($20 per month) when daily players approach about 1,000**, or before any commercial use. A Hobby pause would take the game offline, so usage alerts at 50% and 75% of each quota are checked weekly while on Hobby.
+3. **Vercel Pro ($20 per month).** *Done on 21 December 2026*, for its data processing agreement (section 11.4). Usage beyond what the plan includes is billed, so set a spend limit in Vercel's Spend Management; it replaces watching the Hobby quotas.
 
 **The daily rush.** A new ladder appears for everyone at midnight UTC, and shares on social media cause sudden spikes. To absorb them:
 
@@ -453,6 +458,15 @@ Load tests check that the game behaves correctly under a spike, not only that it
 
 **When to run them:** before the public launch, before any feature that adds API routes or database queries, and after changes to answer checking. Results are summarised in the pull request that triggered them.
 
+### 13.3 Monitoring and logs
+
+The rule is to learn that something broke without learning anything about players. The runbook, with what each alert means and what to do about a data breach, is [`docs/operations.md`](docs/operations.md).
+
+- **Two health checks.** `/api/health` is cheap and can be called every few minutes. It covers Redis and recent server errors, and deliberately leaves the database alone: a call every 5 minutes would never let Neon go to sleep, and would use about 180 compute-hours a month against the free plan's 100. `/api/health/full` also checks the database and the ladder schedule, and runs four times a day. Both are public, say only which part failed, and reuse results in memory (30 seconds, or 5 minutes for a good full result).
+- **Error counting.** Every server error adds one to a counter in Redis, one per 10 minutes, kept for an hour (`mon:err:{window}`). It is only a number. Three or more within 10 to 20 minutes fail the health check, so real problems for players raise an alert, including database errors, without a check that wakes the database.
+- **Alerts.** The **Monitor** workflow (`.github/workflows/monitor.yml`) runs `scripts/check-site.ts` against the live site every 30 minutes, and in full every 6 hours. After three failed tries it opens a GitHub issue assigned to the owner, and closes it once a full check passes. It also checks the security headers and that a plain visit sets no cookie.
+- **Logs.** The server writes one JSON line per error and per daily job (`src/server/log.ts`), and nothing for ordinary requests. Player ids, IP and email addresses, URLs and tokens are redacted from every line, and challenge codes from paths. Vercel shows logs for one day on the Pro plan. They are not sent to a log service, which would be one more company holding data about players.
+
 ## 14. Content pipeline
 
 1. AI drafts ladders: 10 categories per day, each with a title, an edge-case rule, a complete answer list with aliases, and a difficulty rating.
@@ -465,11 +479,11 @@ Load tests check that the game behaves correctly under a spike, not only that it
 
 ## 15. Cost
 
-At launch everything runs on free tiers:
+Everything runs on free tiers except Vercel:
 
 | Service | Plan at launch | When to upgrade |
 | --- | --- | --- |
-| Vercel | Hobby (free) | Before any commercial use (ads, merch, payments), since Hobby is for non-commercial projects, or when daily players approach about 1,000, because a Hobby quota overrun pauses the site (section 13.1). Pro is $20 per month. |
+| Vercel | Pro since 21 December 2026, $20 per month with $20 of usage included | Moved from Hobby so that Vercel's data processing agreement covers the game (section 11.4). Pro also allows commercial use, and extra usage is billed instead of pausing the site, so keep a spend limit set. |
 | Neon Postgres | Free during development | Move to Launch (pay per use) before the public launch, so the database is never suspended mid-month. See section 13.1. |
 | Upstash Redis | Free | Turn on pay-as-you-go before the public launch. It costs nothing until the 500,000 free commands per month are used. |
 | Domain | About €10 to €15 per year | — |
@@ -514,6 +528,7 @@ Without `DATABASE_URL` the API keeps everything in memory and serves the **fake*
 | `npm run preview` | Serve the production build with the production security headers on http://localhost:4173 |
 | `npm run content:validate -- <file>` | Validate a ladder file (schema, round order, difficulty, duplicate and clashing answers, rejects that are also answers, titles or rules that name an answer) |
 | `npm run content:load -- [--dry-run] [--prune] <files>` | Load ladder files into `DATABASE_URL` as approved (section 14). The content repository's workflow runs it. `--dry-run` only prints the plan; `--prune` also deletes approved future ladders that no longer have a file. Today's live ladder only takes title and rule changes. |
+| `npm run check:site -- <url> [--full]` | Check a deployed site from the outside (section 13.3) |
 | `npm run db:migrate` | Apply database migrations to `DATABASE_URL` |
 | `npm run db:seed-sample` | Load the fake ladder as approved for the next days. Refuses to run against production. |
 

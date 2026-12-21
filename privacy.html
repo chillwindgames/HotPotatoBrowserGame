@@ -28,7 +28,7 @@
         </p>
 
         <h2>What we store, why, and for how long</h2>
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0" role="region" aria-label="What we store">
           <table>
             <thead>
               <tr><th>What</th><th>Why</th><th>Legal basis (GDPR)</th><th>How long</th></tr>
@@ -41,8 +41,11 @@
                 <td>Until you delete it, or 13 months after you last played</td>
               </tr>
               <tr>
-                <td>Your runs: date, round reached, accepted answers, answer times, score</td>
-                <td>Scoring, leaderboards, streaks and daily stats</td>
+                <td>
+                  Your runs: date, round reached, accepted answers, answer times, score, how many guesses you made in the
+                  round, any open "did you mean" suggestion, and the result of your last answer
+                </td>
+                <td>Scoring, leaderboards, streaks, daily stats, and picking up again if your connection drops</td>
                 <td>Art. 6(1)(b)</td>
                 <td>Same as the player id</td>
               </tr>
@@ -62,8 +65,14 @@
                 <td>Legitimate interest in keeping the game secure (Art. 6(1)(f))</td>
                 <td>
                   Never stored by the game. Rate limits use a keyed hash of it that changes every day and expires within
-                  24 hours. Our host's logs keep IP addresses for no more than 30 days.
+                  an hour. Our host's logs keep IP addresses for no more than 30 days.
                 </td>
+              </tr>
+              <tr>
+                <td>How fast you send answers and data requests, counted under your player id</td>
+                <td>Stopping automated guessing</td>
+                <td>Legitimate interest in a fair and secure game (Art. 6(1)(f))</td>
+                <td>At most one hour</td>
               </tr>
               <tr>
                 <td>Emails you send us</td>
@@ -74,12 +83,17 @@
             </tbody>
           </table>
         </div>
+        <p>
+          When something breaks on our server we log the error, with player ids, IP and email addresses removed, and count
+          it. Our host also records each request to the site: the time, the address opened, the result and the browser type.
+        </p>
         <p>Daily statistics (how many players reached each round) are counts with no player ids, so they are not personal data.</p>
 
         <h2>Cookies and storage on your device</h2>
         <p>
           We use exactly one cookie, <code>__Host-hp_pid</code>. It holds a random number, it is only sent to this site,
-          and it is strictly necessary for the game you asked for, so no consent banner is needed (ePrivacy Directive,
+          it is set when you start your first run and lasts 400 days from the last run you start, and it is strictly
+          necessary for the game you asked for, so no consent banner is needed (ePrivacy Directive,
           Article 5(3)). Your browser also keeps up to three settings you choose in local storage: sound on or off
           (<code>hp_muted</code>), calm motion (<code>hp_calm_motion</code>) and the light theme
           (<code>hp_theme</code>). They never leave your device. The app
@@ -111,7 +125,7 @@
         <p>For anything else, email %CONTACT_LINK%. You can also complain to your national data protection authority.</p>
 
         <h2>Who processes data for us</h2>
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Service providers">
           <table>
             <thead>
               <tr><th>Company</th><th>Role</th><th>Where the data is</th></tr>
@@ -125,7 +139,7 @@
           </table>
         </div>
         <p>
-          Each has a data processing agreement under GDPR Article 28. Vercel, Neon and Upstash are US companies; transfers
+          Vercel, Neon and Upstash are US companies; transfers
           are covered by the EU-US Data Privacy Framework where the company is certified, and by Standard Contractual
           Clauses otherwise.
         </p>

@@ -377,6 +377,8 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         expect(res.body.data.player).toMatchObject({ displayName: "Witty Wedge 5150", streak: 1 });
         expect(res.body.data.runs).toHaveLength(1);
         expect(res.body.data.runs[0].rounds[0].answer).toBe("Zorbleberry");
+        expect(res.body.data.runs[0]).toMatchObject({ attemptsThisRound: 0, pendingSuggestion: null });
+        expect(res.body.data.runs[0].lastReply.outcome.outcome).toBe("correct");
         expect(Object.keys(res.body.data).sort()).toEqual(["player", "runs"]);
       });
 
@@ -498,6 +500,31 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
       });
     });
 
+    describe("full health check", () => {
+      const addDay = (n: number) => new Date(Date.parse(`${DATE}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+      const checks = async () => (await api.client().get("/api/health/full")).body.checks;
+
+      it("knows whether the daily job ran and how many ladders are left", async () => {
+        api.time = Date.parse(`${DATE}T01:30:00Z`);
+        expect(await checks()).toMatchObject({ database: "ok", ladder: "ok", dailyJob: "ok", ladderStock: "low" });
+        api.time = Date.parse(`${DATE}T02:30:00Z`);
+        expect((await checks()).dailyJob).toBe("late");
+        await store.publishLadders(DATE);
+        // Day 4 does not count: day 3 is missing, so play would stop there.
+        for (const n of [1, 2, 4]) await store.putLadder({ ...rawLadder, date: addDay(n) }, "approved");
+        api.time += 60_000;
+        expect(await checks()).toMatchObject({ dailyJob: "ok", ladderStock: "low" });
+        await store.putLadder({ ...rawLadder, date: addDay(3) }, "approved");
+        api.time += 60_000;
+        expect(await checks()).toMatchObject({ ladder: "ok", ladderStock: "ok" });
+      });
+
+      it("fails on a day without a playable ladder", async () => {
+        await store.putLadder(rawLadder, "draft");
+        expect((await checks()).ladder).toBe("missing");
+      });
+    });
+
     describe("retention", () => {
       it("purges players inactive for 13 months", async () => {
         const a = api.client();
@@ -513,10 +540,12 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
 
 // `handle` is used directly in a few security tests.
 import { handle as rawHandle } from "../../src/server/http.ts";
+import { MemoryErrorCounter } from "../../src/server/monitor.ts";
 function handle(req: Request) {
   return rawHandle(req, {
     store: undefined as unknown as Store,
     limiter: { hit: async () => true },
+    errors: new MemoryErrorCounter(),
     now: () => T0,
     ipSalt: "s",
     cronSecret: null,

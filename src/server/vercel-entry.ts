@@ -2,6 +2,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { buildDeps, ConfigError } from "./config.ts";
 import { handle, type Deps } from "./http.ts";
+import { log } from "./log.ts";
 import { sendWebResponse, toWebRequest } from "./node-adapter.ts";
 
 let deps: Deps | null = null;
@@ -10,7 +11,7 @@ try {
   deps = buildDeps(process.env);
 } catch (e) {
   configError = e instanceof ConfigError ? e.message : "configuration failed";
-  console.error("config_error", configError);
+  log("error", "config_error", { error: configError });
 }
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {

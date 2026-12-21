@@ -9,7 +9,7 @@ import type { LeaderboardEntry } from "../shared/api-types.ts";
 import { ROUNDS } from "../shared/rules.ts";
 import type { Ladder } from "./content.ts";
 import { lastAcceptedAt, type PlayerRecord, type RunRecord, type StoredRound } from "./game.ts";
-import { ANONYMOUS_NAME, NameTakenError, type LadderStatus, type PlayerExport, type Store } from "./store.ts";
+import { ANONYMOUS_NAME, NameTakenError, summariseSchedule, type LadderStatus, type PlayerExport, type Store } from "./store.ts";
 
 /** The one thing the store needs from a driver: parameterised queries returning rows. */
 export interface Sql {
@@ -147,6 +147,15 @@ export class PgStore implements Store {
       [date],
     );
     return rows.length;
+  }
+
+  async schedule(today: string) {
+    const rows = await this.sql.query(
+      `select date::text as date, status from ladder
+        where date between $1::date and $1::date + 30 and status in ('approved', 'published')`,
+      [today],
+    );
+    return summariseSchedule(today, new Map(rows.map((r) => [String(r.date), r.status as LadderStatus])));
   }
 
   async getPlayerAndRun(playerId: string, date: string) {
@@ -328,7 +337,9 @@ export class PgStore implements Store {
                 'streak', p.streak, 'bestStreak', p.best_streak, 'perfectDays', p.perfect_days) as player,
               (select coalesce(json_agg(json_build_object(
                   'date', r.date, 'status', r.status, 'roundReached', r.current_round, 'score', r.score,
-                  'rounds', r.rounds, 'shareCode', r.share_code, 'startedAt', r.created_at,
+                  'rounds', r.rounds, 'attemptsThisRound', r.attempts, 'pendingSuggestion', r.pending,
+                  'lastReply', r.last_request,
+                  'shareCode', r.share_code, 'startedAt', r.created_at,
                   'finishedAt', r.finished_at, 'flagged', r.flagged) order by r.date), '[]')
                  from run r where r.player_id = p.id) as runs
          from player p where p.id = $1::uuid`,
