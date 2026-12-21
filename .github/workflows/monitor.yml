@@ -24,8 +24,8 @@ jobs:
       contents: read
       issues: write
     env:
-      # Set the SITE_URL repository variable when the game moves to its own domain.
-      SITE_URL: ${{ vars.SITE_URL || 'https://hot-potato-pearl.vercel.app' }}
+      # The SITE_URL repository variable overrides this, for example when undoing the move (docs/domain.md).
+      SITE_URL: ${{ vars.SITE_URL || 'https://spudfuse.io' }}
       FULL: ${{ (github.event_name == 'workflow_dispatch' || github.event.schedule == '23 2,8,14,20 * * *') && '--full' || '' }}
     steps:
       - uses: actions/checkout@v7

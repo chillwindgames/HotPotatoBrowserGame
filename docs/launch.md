@@ -2,7 +2,7 @@
 
 How Spudfuse goes from preview to a public production site. The steps marked **Lauri** need the owner's accounts; nobody else should hold these credentials. Secret values are entered only in the Vercel and GitHub settings pages, never in a file, an issue, a pull request or a chat.
 
-Status: live since 21 December 2026 at <https://hot-potato-pearl.vercel.app>. All six steps below are done. The page stays as the record of how production was set up, and as the checklist for rebuilding it.
+Status: live since 21 December 2026 at <https://hot-potato-pearl.vercel.app>, and at <https://spudfuse.io> since that evening ([`domain.md`](domain.md)). All six steps below are done. The page stays as the record of how production was set up, and as the checklist for rebuilding it.
 
 ## 1. Database: Neon Postgres in Frankfurt (Lauri)
 
@@ -46,7 +46,7 @@ To move ladders to other days, rename the files and change the `date` inside the
 
 1. Clear the ignored build step: **Settings**, then **Git**, then **Ignored Build Step**, set to automatic. This is the only change to Vercel settings.
 2. Redeploy `main` to production.
-3. Check that `https://hot-potato-pearl.vercel.app/api/health` answers, the security headers are present, a full run works on a phone and on a desktop, the leaderboard shows the random name, and the privacy page shows the contact address.
+3. Check that `https://spudfuse.io/api/health` answers, the security headers are present, a full run works on a phone and on a desktop, the leaderboard shows the random name, and the privacy page shows the contact address.
 4. If anything is wrong, use Instant Rollback in Vercel to go back to the previous production deployment. Do not roll back to a version from before the survival-first scoring (README section 8) on or after 23 December 2026: it would score the rest of that day by the old rules. Fix forward instead. Before the first launch there was none, so the fix then was to set the ignored build step again.
 
 ## Before launch, also check
