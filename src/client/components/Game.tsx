@@ -26,7 +26,10 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
   const [lastPoints, setLastPoints] = useState<{ points: number; key: number } | null>(null);
   const progress = useRef(0);
   const input = useRef<HTMLInputElement>(null);
-  const busy = useRef(false);
+  // Requests go out one at a time, in order, so a fast follow-up (typing right after
+  // pressing "No") waits for the one in flight instead of being dropped.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const inFlight = useRef<string | null>(null);
   const timeoutSent = useRef<number | null>(null);
   const lastTick = useRef(-1);
   const litRound = useRef(0);
@@ -126,17 +129,30 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
 
   async function send(kind: "answer" | "confirm", accept = true) {
     const c = run.current;
-    if (!c || busy.current || finished.current) return;
+    if (!c || finished.current) return;
     if (serverNow() < c.startsAt) return;
     const answer = text.trim();
     if (kind === "answer" && answer === "") return;
-    busy.current = true;
+    // A second Enter on the same request while it is still on its way is ignored.
+    const key = `${kind}|${c.round}|${accept}|${answer}`;
+    if (inFlight.current === key) return;
     const requestId = crypto.randomUUID();
+    inFlight.current = key;
+    const call = () => {
+      return kind === "answer"
+        ? api<AnswerResponse>("POST", "/api/run/answer", { round: c.round, text: answer, requestId })
+        : api<AnswerResponse>("POST", "/api/run/confirm", { round: c.round, accept, requestId });
+    };
+    const job = queue.current.then(() => (finished.current ? null : call()));
+    queue.current = job.catch(() => undefined);
     try {
-      const res =
-        kind === "answer"
-          ? await api<AnswerResponse>("POST", "/api/run/answer", { round: c.round, text: answer, requestId })
-          : await api<AnswerResponse>("POST", "/api/run/confirm", { round: c.round, accept, requestId });
+      const res = await job;
+      if (!res) return;
+      if (kind === "confirm" && !accept) {
+        // The player said no: nothing to celebrate or scold, just keep the run in step.
+        apply(res);
+        return;
+      }
       switch (res.outcome) {
         case "correct": {
           sfx.correct();
@@ -174,7 +190,7 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
       const msg = e instanceof ApiFailure && e.code === "offline" ? t.offline : t.error;
       setFeedback({ kind: "error", text: msg, key: Date.now() });
     } finally {
-      busy.current = false;
+      if (inFlight.current === key) inFlight.current = null;
       input.current?.focus({ preventScroll: true });
     }
   }

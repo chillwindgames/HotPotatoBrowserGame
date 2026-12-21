@@ -51,6 +51,11 @@ test("wrong answers bounce off and a near miss can be confirmed", async ({ page 
 });
 
 test("a near miss can be rejected, and Enter confirms it", async ({ page }) => {
+  // A slow network: the player types the next guess while the "No" is still on its way.
+  await page.route("**/api/run/confirm", async (route) => {
+    await new Promise((r) => setTimeout(r, 1000));
+    await route.continue();
+  });
   await startRun(page);
   await waitForRound(page, 1);
   await typeAnswer(page, "Plimet");
