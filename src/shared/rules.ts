@@ -4,12 +4,33 @@
  */
 export const ROUNDS = 10;
 
-/** Fuse length for every round, in milliseconds. */
-export const FUSE_MS = 15_000;
+/**
+ * Fuse length per round, in milliseconds. The fuse gets shorter after rounds
+ * 3, 6 and 8: 15 s for rounds 1-3, 12 s for 4-6, 10 s for 7-8 and 8 s for 9-10.
+ */
+export const FUSE_TIERS: readonly { fromRound: number; ms: number }[] = [
+  { fromRound: 1, ms: 15_000 },
+  { fromRound: 4, ms: 12_000 },
+  { fromRound: 7, ms: 10_000 },
+  { fromRound: 9, ms: 8_000 },
+];
+
+/** The longest fuse (round 1). */
+export const FUSE_MS = FUSE_TIERS[0]!.ms;
+
+/** Fuse length for `round` (1-based), in milliseconds. */
+export function fuseMs(round: number): number {
+  if (!Number.isInteger(round) || round < 1 || round > ROUNDS) {
+    throw new RangeError(`round must be 1..${ROUNDS}`);
+  }
+  let ms = FUSE_MS;
+  for (const tier of FUSE_TIERS) if (round >= tier.fromRound) ms = tier.ms;
+  return ms;
+}
 
 /**
  * Extra time the server accepts after the fuse runs out, to cover the trip
- * from the phone to the server. The client stops accepting input at FUSE_MS.
+ * from the phone to the server. The client stops accepting input when the round's fuse ends.
  */
 export const NETWORK_GRACE_MS = 1_500;
 
@@ -38,9 +59,10 @@ export const EPOCH_DATE = "2026-12-21";
 /** Speed bands for the share card, by share of the fuse left when answered. */
 export type SpeedBand = "fast" | "steady" | "close";
 
-export function speedBonus(elapsedMs: number): number {
+/** Speed bonus for answering after `elapsedMs` of a `fuse`-long fuse: a share of MAX_SPEED_BONUS. */
+export function speedBonus(elapsedMs: number, fuse: number = FUSE_MS): number {
   const effective = Math.max(0, elapsedMs - LATENCY_ALLOWANCE_MS);
-  const left = Math.min(1, Math.max(0, (FUSE_MS - effective) / FUSE_MS));
+  const left = Math.min(1, Math.max(0, (fuse - effective) / fuse));
   return Math.round(MAX_SPEED_BONUS * left);
 }
 
@@ -49,11 +71,11 @@ export function roundPoints(round: number, elapsedMs: number): number {
   if (!Number.isInteger(round) || round < 1 || round > ROUNDS) {
     throw new RangeError(`round must be 1..${ROUNDS}`);
   }
-  return (BASE_POINTS + speedBonus(elapsedMs)) * round;
+  return (BASE_POINTS + speedBonus(elapsedMs, fuseMs(round))) * round;
 }
 
-export function speedBand(elapsedMs: number): SpeedBand {
-  const left = (FUSE_MS - elapsedMs) / FUSE_MS;
+export function speedBand(elapsedMs: number, fuse: number = FUSE_MS): SpeedBand {
+  const left = (fuse - elapsedMs) / fuse;
   if (left >= 2 / 3) return "fast";
   if (left >= 1 / 3) return "steady";
   return "close";

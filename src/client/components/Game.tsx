@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { AnswerResponse, RunView } from "../../shared/api-types.ts";
-import { FUSE_MS, ROUNDS } from "../../shared/rules.ts";
+import { FUSE_MS, FUSE_TIERS, ROUNDS } from "../../shared/rules.ts";
 import { api, ApiFailure, serverNow } from "../api.ts";
 import { sfx, startSizzle, stopSizzle, vibrate } from "../sound.ts";
 import { t } from "../strings.ts";
@@ -53,7 +53,7 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
   const fuseProgress = () => {
     const c = runRef.current.current;
     if (!c) return progress.current;
-    return Math.min(1, Math.max(0, (serverNow() - c.startsAt) / FUSE_MS));
+    return Math.min(1, Math.max(0, (serverNow() - c.startsAt) / (c.deadline - c.startsAt)));
   };
 
   // The clock: the potato's mood, the ticking, phase changes and the timeout report.
@@ -67,8 +67,10 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
           progress.current = 0;
           setPhase((p) => (p === "toss" || p === "boom" ? p : "intro"));
         } else {
+          // The server sets each round's fuse length (it gets shorter in later rounds).
+          const fuse = c.deadline - c.startsAt;
           const elapsed = now - c.startsAt;
-          const left = Math.max(0, 1 - elapsed / FUSE_MS);
+          const left = Math.max(0, 1 - elapsed / fuse);
           progress.current = 1 - left;
           // Light each round's fuse exactly once. A loop still holding the previous
           // round (before React swaps it out) must not undo the toss animation.
@@ -76,11 +78,12 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
             litRound.current = c.round;
             setPhase((p) => (p === "boom" ? p : "live"));
             setFeedback((f) => (f?.kind === "correct" ? null : f));
-            props.announce(t.announceRound(c.round, c.title));
+            const shorter = FUSE_TIERS.some((tier) => tier.fromRound === c.round && c.round > 1);
+            props.announce(t.announceRound(c.round, c.title, shorter ? Math.round(fuse / 1000) : null));
             startSizzle(heatFor(c.round));
           }
           setMood(moodFor(c.round, left));
-          const secondsLeft = Math.ceil((FUSE_MS - elapsed) / 1000);
+          const secondsLeft = Math.ceil((fuse - elapsed) / 1000);
           if (secondsLeft !== lastTick.current && secondsLeft > 0) {
             lastTick.current = secondsLeft;
             if (secondsLeft <= 3) {
@@ -89,7 +92,7 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
             } else if (secondsLeft <= 5) sfx.tick(false);
             if (secondsLeft === 5) props.announce(t.secondsLeft(5));
           }
-          if (elapsed >= FUSE_MS && timeoutSent.current !== c.round) {
+          if (elapsed >= fuse && timeoutSent.current !== c.round) {
             timeoutSent.current = c.round;
             void reportTimeout(c.round);
           }
@@ -220,12 +223,11 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
     }
   }
 
-  const heat = heatFor(round);
   const showCategory = (phase === "live" || phase === "boom") && category;
   const waiting = (phase === "intro" || phase === "toss") && current;
 
   return (
-    <main class={`game phase-${phase}`} data-heat={Math.round(heat * 10)} style={{ "--heat": String(heat) }}>
+    <main class={`game phase-${phase}`}>
       <header class="hud">
         <ol class="ladder" aria-label={t.roundOf(round, ROUNDS)}>
           {Array.from({ length: ROUNDS }, (_, i) => {
@@ -249,7 +251,15 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
       <section class="stage">
         <Fuse progress={fuseProgress} lit={phase === "live"} />
         <div class="category-card" aria-live="off">
-          <p class="round-label">{t.roundOf(round, ROUNDS)}</p>
+          <p class="round-label">
+            {t.roundOf(round, ROUNDS)}
+            {current && (
+              <span class={current.deadline - current.startsAt < FUSE_MS ? "fuse-length shorter" : "fuse-length"}>
+                {" · "}
+                {t.fuseSeconds(Math.round((current.deadline - current.startsAt) / 1000))}
+              </span>
+            )}
+          </p>
           {waiting && <h1 class="category intro-text">{t.getReady}</h1>}
           {showCategory && (
             <>

@@ -74,7 +74,9 @@ export const t = {
   error: "Something went wrong. Please try again.",
   noLadder: "Today's potato is still in the oven. Try again in a minute.",
   secondsLeft: (n: number) => `${n} seconds left`,
-  announceRound: (n: number, title: string) => `Round ${n}. ${title}. The fuse is lit.`,
+  announceRound: (n: number, title: string, shorterFuse: number | null) =>
+    `Round ${n}. ${title}. ${shorterFuse ? `Shorter fuse: ${shorterFuse} seconds. ` : ""}The fuse is lit.`,
+  fuseSeconds: (n: number) => `${n} s fuse`,
   announceCorrect: (points: number) => `Correct! Plus ${points} points.`,
   announceWrong: "Wrong answer, try again.",
   footerPrivacy: "Privacy",

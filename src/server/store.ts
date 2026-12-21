@@ -5,7 +5,7 @@
  */
 import type { LeaderboardEntry, StatsResponse } from "../shared/api-types.ts";
 import { addDays } from "../shared/dates.ts";
-import { FUSE_MS, NETWORK_GRACE_MS, ROUNDS } from "../shared/rules.ts";
+import { fuseMs, NETWORK_GRACE_MS, ROUNDS } from "../shared/rules.ts";
 import type { Ladder } from "./content.ts";
 import type { PlayerRecord, RunRecord } from "./game.ts";
 
@@ -49,7 +49,7 @@ export const ANONYMOUS_NAME = "Anonymous potato";
 
 /** A finished run, or an active one whose fuse has long burned out (abandoned tab). */
 export function isFinished(run: RunRecord, now: number): boolean {
-  return run.status !== "active" || now > run.roundStartedAt + FUSE_MS + NETWORK_GRACE_MS;
+  return run.status !== "active" || now > run.roundStartedAt + fuseMs(run.currentRound) + NETWORK_GRACE_MS;
 }
 
 function clone<T>(v: T): T {
