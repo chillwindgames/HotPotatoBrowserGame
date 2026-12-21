@@ -170,6 +170,8 @@ Normalised answer sets are loaded into memory per serverless instance for the cu
 
 *As built* (`src/server/match.ts`): besides the steps above, matching expands `St` and `Mt`, ignores apostrophes and spaces inside names, and treats ordinals and Roman numerals as numbers only after the first word (so `Bartholomew 3` matches `Bartholomew III`, but the band `III` is not a number). Digits must match exactly, so `1990` is never a typo of `1991`. A near miss needs a single closest answer; a tie gives `wrong`. The content validator rejects a ladder where two answers in one category normalise to the same key. The ladder cache holds a day for 5 minutes per instance.
 
+*As built:* each category can also list **rejects**, common wrong guesses that sit a letter or two from a right answer (in the fake sample's terms: `Plimmed` is a different, wrong thing that is one letter from the answer `Plimmet`). A reject, or a typo at least as close to a reject as to the nearest answer, is simply `wrong`, so the game never asks "Did you mean Plimmet?" and waves a wrong guess through. The validator refuses a reject that is also an accepted answer.
+
 ## 8. Scoring and anti-cheat
 
 The server is the only source of truth for time and score.
@@ -205,6 +207,7 @@ Database migrations are versioned in this repository and run in continuous integ
 
 *As built* (`db/migrations/001_initial.sql`):
 
+- `category.rejects` holds the known wrong guesses (section 7), and `answer.position` keeps each category's answers in the order the editor wrote them (`db/migrations/003_ladder_content.sql`).
 - Round details are a small JSON array on the `run` row instead of a `run_round` table, so each API call is one read and at most one write. The row also holds the pending near-miss suggestion, the attempt count, the last request id and its response (for safe retries), a share code for challenge links, and an `expires_at` time after which an abandoned run counts as exploded.
 - Streaks, best streak and perfect days are counters on `player`.
 - There is no `daily_stats` table yet. Stats are computed from `run` with an index on date and score and cached at the CDN for 60 s.
@@ -314,7 +317,7 @@ The security baseline follows the OWASP Application Security Verification Standa
 
 ### 12.3 Secrets and access
 
-- Secrets live only in Vercel environment variables, never in the repository. Secret scanning and push protection are on in GitHub. The variables are listed, without values, in [`.env.example`](.env.example).
+- Secrets live only in Vercel environment variables, never in the repository. *As built:* the one exception is the production database's direct connection string, kept as an environment secret in the private content repository so its workflows can migrate the database and load ladders (section 14). Secret scanning and push protection are on in GitHub. The variables are listed, without values, in [`.env.example`](.env.example).
 - The database has separate roles: the API role can read today's content and write runs. The publishing role can read future ladders. Neither can drop tables.
 - Two-factor authentication is required on GitHub, Vercel, Neon, Upstash and the contact mailbox.
 - Production data is never copied to development. Development uses fake ladders and fake players.
@@ -437,6 +440,8 @@ Load tests check that the game behaves correctly under a spike, not only that it
 4. On merge, a job validates the files (schema, duplicate answers, alias clashes, difficulty order) and loads them into Postgres as approved.
 5. At midnight UTC the day's ladder is published.
 
+*As built:* the content repository is `chillwindgames/HotPotatoContent` (private). Its **Validate ladders** workflow runs this repository's validator on every pull request and also checks that each file is named after its date. Merging is the approval: **Load ladders** then runs `npm run content:load`, which loads every future ladder as approved in one transaction and leaves past days, and today once it has a ladder, untouched. It refuses sample ladders and two files for one day, and warns when fewer than 7 days are ready ahead. Migrations are applied by a separate, manual **Set up database** workflow. Both use the `DATABASE_URL` secret of the repository's `production` environment. Approved ladders are playable on their day even before the daily job marks them published. The launch steps are in [`docs/launch.md`](docs/launch.md).
+
 ## 15. Cost
 
 At launch everything runs on free tiers:
@@ -457,7 +462,7 @@ Costs are kept down by serving the app statically from the CDN, caching stats an
 2. **Scoring and sharing:** live score animation, end-of-run screen, share card, daily stats and the killer round. **Done.**
 3. **Privacy and security baseline:** cookie, security headers, rate limits, data export and deletion, privacy page. This ships before any public launch. **Done**, apart from the separate database roles (section 12.3).
 4. **Leaderboard, streaks and leagues:** global and friend leaderboards, streaks, challenge links. **Done** for daily boards, streaks and challenge links. Friend leagues are left out of the first version for now.
-5. **Content pipeline:** private content repository, validation and scheduled publishing. **Partly done:** the ladder format, the validator (`npm run content:validate`) and daily publishing are built. The private content repository and its loading job do not exist yet.
+5. **Content pipeline:** private content repository, validation and scheduled publishing. **Done:** the ladder format with known wrong guesses, the validator, the loader (`npm run content:load`), the private content repository with its validation and loading workflows, and daily publishing. The first 14 ladders are in review there.
 6. **Polish:** PWA install, sound design, accessibility review, the explosion clip export. **Partly done:** PWA, synthesised sound, calm-motion mode and automated accessibility checks are built. The accessibility review against WCAG 2.2 AA was done in December 2026 (section 4). The clip export is still to do.
 
 Not built yet: friend leagues, the answer archive (section 6), the share image and clip export (section 4), optional sign-in (section 10), streamer mode, a Lighthouse check in CI, and the k6 load tests (section 13).
@@ -486,7 +491,8 @@ Without `DATABASE_URL` the API keeps everything in memory and serves the **fake*
 | `npm run build` | Typecheck and build the static app into `dist/` |
 | `npm run build:vercel` | Also bundle the API and write `.vercel/output` (what Vercel deploys) |
 | `npm run preview` | Serve the production build with the production security headers on http://localhost:4173 |
-| `npm run content:validate -- <file>` | Validate a ladder file (schema, round order, difficulty, duplicate and clashing answers) |
+| `npm run content:validate -- <file>` | Validate a ladder file (schema, round order, difficulty, duplicate and clashing answers, rejects that are also answers) |
+| `npm run content:load -- [--dry-run] <files>` | Load ladder files into `DATABASE_URL` as approved (section 14). The content repository's workflow runs it; `--dry-run` only prints the plan. |
 | `npm run db:migrate` | Apply database migrations to `DATABASE_URL` |
 | `npm run db:seed-sample` | Load the fake ladder as approved for the next days. Refuses to run against production. |
 
@@ -506,4 +512,4 @@ tests/e2e/      Playwright: full runs in a real browser, security headers, acces
 
 **Deploying.** Vercel builds with `npm run build:vercel` and deploys `.vercel/output`. The environment variables are listed in [`.env.example`](.env.example). Production refuses to start without `DATABASE_URL`, Upstash (`UPSTASH_REDIS_REST_URL` and `_TOKEN`), and an `IP_HASH_SECRET` and `CRON_SECRET` of at least 32 characters each. The Vercel project is `hot-potato` (region `fra1`, linked to this repository): every pull request gets a preview deployment. Until the production database and secrets are in place, production builds are switched off with Vercel's ignored build step (`[ "$VERCEL_ENV" = "production" ]`); clear that setting to go live. A preview deployment without `DATABASE_URL` runs on the in-memory store with the fake ladder, which is fine for a look around but forgets runs whenever the function restarts.
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the rules on content, privacy and pull requests.
+The steps to go live, including which settings only the owner can change, are in [`docs/launch.md`](docs/launch.md). See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the rules on content, privacy and pull requests.

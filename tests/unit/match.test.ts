@@ -183,3 +183,49 @@ describe("matching", () => {
     expect(() => compileCategory([{ canonical: "Apple", aliases: ["apples", "APPLE"] }])).not.toThrow();
   });
 });
+
+describe("rejects (known wrong guesses)", () => {
+  // Invented words: "Glimmet" is a different, wrong thing one letter from the answer "Plimmet".
+  const cat = compileCategory(
+    [
+      { canonical: "Plimmet", aliases: [] },
+      { canonical: "Vroomster", aliases: [] },
+      { canonical: "Quassberry", aliases: [] },
+    ],
+    ["Glimmet", "Zorbleberry"],
+  );
+
+  it("refuses a reject outright instead of offering a near miss", () => {
+    // Without the reject list, "Glimmet" would prompt "Did you mean Plimmet?".
+    const plain = compileCategory([{ canonical: "Plimmet", aliases: [] }]);
+    expect(matchAnswer(plain, "Glimmet")).toEqual({ kind: "near_miss", canonical: "Plimmet" });
+    expect(matchAnswer(cat, "Glimmet")).toEqual({ kind: "wrong" });
+    expect(matchAnswer(cat, "  GLIMMET ")).toEqual({ kind: "wrong" });
+    expect(matchAnswer(cat, "the Glimmet")).toEqual({ kind: "wrong" });
+  });
+
+  it("refuses a typo that is as close to a reject as to an answer", () => {
+    // One letter from Plimmet and one from Glimmet: too close to a known wrong guess.
+    expect(matchAnswer(cat, "Blimmet")).toEqual({ kind: "wrong" });
+    expect(matchAnswer(compileCategory([{ canonical: "Plimmet", aliases: [] }]), "Blimmet").kind).toBe("near_miss");
+    expect(matchAnswer(cat, "Glimmets")).toEqual({ kind: "wrong" });
+  });
+
+  it("still offers near misses that are closer to a real answer", () => {
+    expect(matchAnswer(cat, "Plimet")).toEqual({ kind: "near_miss", canonical: "Plimmet" });
+    expect(matchAnswer(cat, "Vroomstr")).toEqual({ kind: "near_miss", canonical: "Vroomster" });
+  });
+
+  it("never blocks an exact answer", () => {
+    expect(matchAnswer(cat, "Plimmet")).toEqual({ kind: "correct", canonical: "Plimmet" });
+    expect(matchAnswer(cat, "quassberry")).toEqual({ kind: "correct", canonical: "Quassberry" });
+  });
+
+  it("refuses a reject that is also an accepted answer or alias", () => {
+    expect(() => compileCategory([{ canonical: "Plimmet", aliases: [] }], ["plimmet"])).toThrow(/also accepted/);
+    expect(() => compileCategory([{ canonical: "Vroomster", aliases: ["Vroom car"] }], ["The Vroom Cars"])).toThrow(
+      AnswerClashError,
+    );
+    expect(() => compileCategory([{ canonical: "Plimmet", aliases: [] }], ["!!!"])).toThrow(/normalises to nothing/);
+  });
+});
