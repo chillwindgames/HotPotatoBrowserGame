@@ -300,6 +300,9 @@ main {
   margin: 8px 0;
   font-weight: 600;
 }
+.policy-note {
+  margin: 60px 18px 0; /* below the fixed sound and settings buttons */
+}
 .banner.error {
   background: var(--error-bg);
 }

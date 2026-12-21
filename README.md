@@ -295,7 +295,7 @@ Anything else can be requested at chillwindgames@proton.me. Players can also com
 | Processor | Role | Data location |
 | --- | --- | --- |
 | Vercel Inc. | Hosting, CDN, serverless functions, logs | EU region for functions; global edge network for static files |
-| Neon Inc. | Postgres database | EU (Frankfurt) |
+| Neon (Databricks, Inc.) | Postgres database | EU (Frankfurt) |
 | Upstash Inc. | Redis for rate limits and error counts (*as built*; leaderboards are in Postgres) | EU (Frankfurt) |
 | Proton AG | Contact email | Switzerland (EU adequacy decision) |
 
@@ -303,10 +303,11 @@ Each processor must be bound by a data processing agreement under GDPR Article 2
 
 ### 11.5 Children
 
-The game does not ask for age and collects no data that identifies a person. Players cannot type a name (the game gives each one a random name), and there is no chat or messaging between players. If optional sign-in is added, it will require users to confirm they are old enough to consent in their country (GDPR Article 8, 13 to 16 depending on the member state).
+The game does not ask for age, so every player gets the protection a child needs: no name, email or location is asked for, players cannot type a name (the game gives each one a random name), there is no chat or messaging, and there are no ads or purchases. The privacy page tells parents how to see or erase what is stored and how to reach us. The reasoning, including the UK Children's Code and the US COPPA rule, is in the [impact assessment](docs/privacy/dpia.md#4-children). If optional sign-in is added, it will require users to confirm they are old enough to consent in their country (GDPR Article 8, 13 to 16 depending on the member state).
 
 ### 11.6 Accountability
 
+- **Important policy changes** (a new kind of data, purpose or company) are announced in the game for 30 days, as the privacy page promises: set `POLICY_NOTICE` in `src/shared/policy-notice.ts` in the same pull request. The note goes to everyone and stores nothing about who has seen it.
 - A record of processing activities (Art. 30) is kept in [`docs/privacy/ropa.md`](docs/privacy/ropa.md).
 - A short data protection impact assessment is kept in [`docs/privacy/dpia.md`](docs/privacy/dpia.md). Processing is low risk, but the assessment is updated whenever a feature touches personal data.
 - Personal data breaches are reported to the supervisory authority within 72 hours where required (Art. 33), and to affected players where the risk is high (Art. 34).
