@@ -3,3 +3,324 @@
 A daily browser word game: answer a ladder of 10 categories, from easy to very hard, before the fuse burns out. One miss and the potato explodes.
 
 Phone first, sound on. One run per day, shareable results.
+
+This README is the technical design. It covers how the game is built, how answers are kept secret, how player data is handled under the EU General Data Protection Regulation (GDPR), and how the service stays secure, reliable and cheap to run.
+
+**Privacy and data questions:** chillwindgames@proton.me
+
+---
+
+## Contents
+
+1. [Goals and quality bar](#1-goals-and-quality-bar)
+2. [Game rules (summary)](#2-game-rules-summary)
+3. [Architecture](#3-architecture)
+4. [Frontend](#4-frontend)
+5. [Backend API](#5-backend-api)
+6. [Keeping questions and answers secret](#6-keeping-questions-and-answers-secret)
+7. [Answer matching](#7-answer-matching)
+8. [Scoring and anti-cheat](#8-scoring-and-anti-cheat)
+9. [Data model](#9-data-model)
+10. [Player identity](#10-player-identity)
+11. [Privacy and GDPR](#11-privacy-and-gdpr)
+12. [Security](#12-security)
+13. [Reliability and operations](#13-reliability-and-operations)
+14. [Content pipeline](#14-content-pipeline)
+15. [Cost](#15-cost)
+16. [Build order](#16-build-order)
+17. [Contact](#17-contact)
+
+---
+
+## 1. Goals and quality bar
+
+Hot Potato has its own gameplay, theme and wording. Everything around the gameplay should match the best daily web games (krillion.io is the reference point):
+
+| Area | Bar |
+| --- | --- |
+| Frontend | Loads fast on a mid-range phone over 4G, feels native, works offline once loaded, accessible. |
+| Backend | A day's ladder is always available at midnight UTC. A run is never lost because of a network blip. |
+| Security | Answers cannot be read from the site, scores cannot be faked through the API, no known vulnerable dependencies. |
+| Data transparency | Players can see, in plain language, exactly what is stored about them, and can export or delete it themselves. |
+| Cost | Runs on free tiers at launch, and costs grow only with real traffic. |
+
+Measurable targets:
+
+- Largest Contentful Paint under 2.0 s and Interaction to Next Paint under 200 ms at the 75th percentile on mobile.
+- Initial JavaScript under 70 kB gzipped.
+- Lighthouse 95+ for Performance, Accessibility, Best Practices and SEO.
+- WCAG 2.2 level AA.
+- API availability of 99.9% per month; p95 answer check under 150 ms in Europe.
+
+## 2. Game rules (summary)
+
+- Every player gets the same ladder of 10 categories each day, from easy to very hard.
+- Each round has a fuse of about 15 seconds. The player types one valid answer before it burns out.
+- Wrong answers are rejected and the player can retry while the fuse burns. If time runs out, the potato explodes and the run ends.
+- No suggestions while typing. Matching on submit is forgiving, and near misses ask the player to confirm a correction.
+- One run per day.
+- Points per round = (base + speed bonus) × round number, plus a bonus for clearing all 10 rounds.
+
+## 3. Architecture
+
+```
+ Phone / browser (PWA)
+   │  HTTPS only, same origin
+   ▼
+ Vercel edge (CDN, TLS, firewall, static assets)
+   │
+   ├── Static app: HTML, JS, CSS, SVG, audio   (no game content inside)
+   │
+   └── Serverless API routes (Node.js, EU region)
+          │
+          ├── Postgres  (Neon, EU region)    ladders, answers, runs, players, leagues, stats
+          └── Redis     (Upstash, EU region) leaderboards, rate limits, round timers
+```
+
+- One origin serves both the app and the API, so no cross-origin requests and no third-party scripts are needed.
+- All compute and storage run in EU regions (Vercel `fra1`, Neon `aws-eu-central-1`, Upstash `eu-central-1`), so player data stays in the EU at rest.
+- The code is open in this public repository. Game content (categories and answers) is never stored here; see [section 6](#6-keeping-questions-and-answers-secret).
+
+## 4. Frontend
+
+- **Stack:** TypeScript, Vite and Preact. Preact keeps the bundle small while allowing a component model.
+- **Rendering:** a static single-page app. The landing page is pre-rendered HTML so it appears before any JavaScript runs.
+- **Animation:** the fuse, potato and explosion are SVG and CSS animations driven by `requestAnimationFrame`. No canvas or game engine is needed. The potato's face and sweat get more panicked as the round number rises.
+- **Sound:** Web Audio API with small compressed sound files, unlocked on the first tap as mobile browsers require. A mute toggle is always visible and remembered on the device.
+- **Input:** one large text field that keeps focus between rounds, with autocomplete, autocorrect and spellcheck turned off so the keyboard does not suggest answers. Enter or a large button submits.
+- **PWA:** a web app manifest and a service worker cache the app shell, so it loads instantly and can be added to the home screen. The service worker never caches API responses that contain game content.
+- **Share card:** plain emoji text (for example `🥔🥔🥔🥔🥔💥 Round 6`) copied through the Web Share API or the clipboard. It contains no answers. An optional image or short clip of the explosion is generated on the device for short-video sharing.
+- **Accessibility:** full keyboard play, visible focus, screen reader announcements for round start, time warnings and results, a reduced-motion mode that calms the shaking and flashing, and colour contrast that meets AA.
+- **Localisation-ready:** all text in one strings file. English at launch.
+- **Testing:** unit tests with Vitest, end-to-end tests with Playwright on phone-sized viewports, and Lighthouse checks in continuous integration.
+
+## 5. Backend API
+
+Serverless routes under `/api`. All responses are JSON and carry `Cache-Control: no-store` unless marked cacheable.
+
+| Method and route | Purpose |
+| --- | --- |
+| `POST /api/run/start` | Starts today's run for the player. Fails if the player already has a run today. Returns the run id and the number of rounds only. |
+| `POST /api/run/round` | Starts the next round. Returns only that round's category title and its edge-case rule, and records the server start time. |
+| `POST /api/run/answer` | Checks one typed answer for the current round. Returns `correct`, `wrong`, or `near_miss` with a suggested correction. |
+| `POST /api/run/confirm` | Accepts or rejects a suggested correction. |
+| `GET /api/run/result` | Final score, round breakdown, and a sample of valid answers for the rounds the player reached. |
+| `GET /api/stats/today` | Daily stats: the killer round and how far players got. Cacheable for 60 s. |
+| `GET /api/leaderboard?scope=global\|league` | Top scores and the player's own rank. Cacheable for 30 s for the global board. |
+| `POST /api/league` and `POST /api/league/join` | Create a friend league and join one by invite code. |
+| `GET /api/challenge/:code` | Resolves a challenge link to the challenger's display name and score for that day. |
+| `GET /api/me` | Everything stored about the player (data export). |
+| `DELETE /api/me` | Deletes the player and all their data. |
+
+All input is validated with a schema (Zod), and requests over the size limit are rejected.
+
+## 6. Keeping questions and answers secret
+
+The website source code, bundles, network traffic before a round, and this repository contain no categories or answers.
+
+- **Content is stored outside this repository.** Ladders live in a separate private content repository and in Postgres. This repository is public, so it only holds code and a few fake test ladders.
+- **The browser gets one category at a time.** A round's category title is sent only when that round starts. Future categories are never sent.
+- **Answer lists never reach the browser during play.** Every answer is checked on the server. The client only learns whether an answer was right, wrong or a near miss, and the near-miss suggestion.
+- **Limited reveal after the run.** After a run ends, the player sees a sample of valid answers for the rounds they reached, not the full lists. Full answer lists for a day are published in the archive only after that day ends at midnight UTC.
+- **Throttled checking.** Answer checks are rate limited per player and per IP address, so the answer lists cannot be scraped by guessing.
+- **Nothing in caches.** Content responses are `no-store` and are excluded from the service worker and CDN caches.
+- **Least-privilege access.** The API's database role can read only the current day's content. Future ladders sit in a table only the publishing job can read.
+
+## 7. Answer matching
+
+Matching runs on the server, in this order:
+
+1. **Normalise:** Unicode NFKD, strip accents, lowercase, trim, collapse spaces, remove punctuation and leading articles (`the`, `a`, `an`).
+2. **Canonical forms:** singular and plural, `&` and `and`, digits and Roman numerals (`George 3` = `George III`), and common spelling variants (`colour` and `color`).
+3. **Aliases:** each answer has a list of accepted aliases written by the content editor.
+4. **Exact match** against the normalised answers and aliases gives `correct`.
+5. **Typo tolerance:** Damerau-Levenshtein distance, scaled by length (0 edits up to 3 letters, 1 edit up to 7, 2 edits beyond). A single close match gives `near_miss` with the correct spelling, which the player confirms.
+6. **Category rule:** each category has a written edge-case rule (for example, whether a co-monarch counts) that the editor applies when building the list.
+
+Normalised answer sets are loaded into memory per serverless instance for the current day, so checks do not hit the database on every keystroke.
+
+## 8. Scoring and anti-cheat
+
+The server is the only source of truth for time and score.
+
+- The server stores the start time of each round and the time each answer arrives. The speed bonus is computed from server times, with a small allowance for network delay.
+- The fuse length is enforced on the server. An answer after the fuse plus the allowance is rejected, whatever the client shows.
+- The client animates the score for feel, but the saved score is the one the server computes.
+- A player can have only one run per day, enforced by a unique database key on player and date.
+- Rate limits per player, IP address and route are kept in Redis.
+- Scores that are statistically impossible (for example, every answer under 300 ms) are flagged and kept off the leaderboard until reviewed.
+- Leaderboard writes happen only on the server after a run is finished.
+
+## 9. Data model
+
+Postgres tables (simplified):
+
+| Table | Main fields |
+| --- | --- |
+| `ladder` | `date`, `status` (draft, approved, published), `published_at` |
+| `category` | `ladder_date`, `round`, `title`, `rule`, `difficulty` |
+| `answer` | `category_id`, `canonical`, `aliases[]` |
+| `player` | `id` (random UUID), `display_name` (optional), `created_at`, `last_seen_date` |
+| `run` | `player_id`, `date`, `rounds_cleared`, `score`, `finished_at` |
+| `run_round` | `run_id`, `round`, `started_at`, `answered_at`, `accepted_answer`, `points` |
+| `league`, `league_member` | `league_id`, `name`, `invite_code`, `player_id` |
+| `daily_stats` | `date`, counts per round reached (aggregated, no player ids) |
+
+Redis keys: `lb:global:{date}` and `lb:league:{id}:{date}` (sorted sets), `rl:{scope}:{key}` (rate limits). Every Redis key has an expiry.
+
+Database migrations are versioned in this repository and run in continuous integration.
+
+## 10. Player identity
+
+- **No sign-up to play.** On first visit the server creates a random player id (UUID v4). It contains nothing about the person.
+- The id is kept in one first-party cookie (`hp_pid`) with `Secure`, `HttpOnly`, `SameSite=Lax` and `__Host-` prefix, valid for 400 days. A copy in local storage helps restore it if the cookie is cleared.
+- This lets the game enforce one run per day and keep streaks. It is strictly necessary for the service the player asked for, so it needs no consent banner (ePrivacy Directive, Article 5(3)).
+- **Optional sign-in (later):** email magic link or passkey, only to keep streaks across devices. It will be opt-in and will only store the email address needed to sign in.
+- **Display names** are optional, chosen by the player, filtered for abuse, and shown only on leaderboards and in leagues.
+
+## 11. Privacy and GDPR
+
+Hot Potato is designed to collect as little as possible. Privacy by design and by default (GDPR Article 25) is a hard requirement for every feature.
+
+### 11.1 Controller and contact
+
+The controller is the operator of Hot Potato (chillwindgames). For any question about personal data, or to use any of the rights below, email **chillwindgames@proton.me**. Requests are answered within one month (GDPR Article 12(3)).
+
+### 11.2 What we store, why, and for how long
+
+| Data | Purpose | Legal basis | Retention |
+| --- | --- | --- | --- |
+| Random player id (cookie and local storage) | One run per day, streaks, leaderboard entry | Performance of the service the player requests (Art. 6(1)(b)) | Until deleted by the player, or 13 months after the last visit |
+| Runs, round times and scores | Scoring, leaderboards, streaks, stats | Art. 6(1)(b) | Same as the player id |
+| Optional display name | Leaderboards and leagues | Art. 6(1)(b) | Until changed or deleted |
+| League membership | Friend leagues | Art. 6(1)(b) | Until the player leaves or is deleted |
+| Typed wrong answers | Not stored. Only the accepted answer is saved. | None needed | Not stored |
+| IP address | Security, rate limiting, abuse prevention | Legitimate interest in keeping the service secure (Art. 6(1)(f)) | Rate-limit keys expire within 24 hours. Hosting logs keep it for no more than 30 days. |
+| Optional sign-in email (later) | Restoring a player across devices | Art. 6(1)(b) | Until the account is deleted |
+| Emails sent to the contact address | Answering the request | Art. 6(1)(c) legal obligation, or Art. 6(1)(f) | Deleted 12 months after the request is closed |
+
+Daily stats are aggregated counts with no player ids, so they are not personal data.
+
+We do **not**:
+
+- use advertising, tracking or social media cookies or pixels,
+- load third-party scripts, fonts or embeds (all assets are self-hosted),
+- sell or share data with anyone for marketing,
+- profile players or make automated decisions with legal effect,
+- ask for name, age, location or any special category of data.
+
+Product analytics, if added, will be cookieless and aggregated (for example Vercel Web Analytics), and will be listed here before it goes live.
+
+### 11.3 Player rights
+
+Players can use all GDPR rights: access (Art. 15), rectification (Art. 16), erasure (Art. 17), restriction (Art. 18), portability (Art. 20) and objection (Art. 21). Most of these are self-service in the game's **Settings → Your data** screen:
+
+- **Download my data:** a JSON file of everything stored about the player (`GET /api/me`).
+- **Delete my data:** removes the player, runs, league memberships and leaderboard entries immediately (`DELETE /api/me`). Backups age out within 7 days.
+- **Change or remove display name.**
+
+Anything else can be requested at chillwindgames@proton.me. Players can also complain to their national data protection authority.
+
+### 11.4 Processors and transfers
+
+| Processor | Role | Data location |
+| --- | --- | --- |
+| Vercel Inc. | Hosting, CDN, serverless functions, logs | EU region for functions; global edge network for static files |
+| Neon Inc. | Postgres database | EU (Frankfurt) |
+| Upstash Inc. | Redis for leaderboards and rate limits | EU (Frankfurt) |
+| Proton AG | Contact email | Switzerland (EU adequacy decision) |
+
+Each processor has a data processing agreement under GDPR Article 28. Vercel, Neon and Upstash are US companies. Transfers are covered by the EU-US Data Privacy Framework where the company is certified, and by Standard Contractual Clauses otherwise. Any new processor is added to this table before it receives data.
+
+### 11.5 Children
+
+The game does not ask for age and collects no data that identifies a person. Display names are filtered, and there is no chat or messaging between players. If optional sign-in is added, it will require users to confirm they are old enough to consent in their country (GDPR Article 8, 13 to 16 depending on the member state).
+
+### 11.6 Accountability
+
+- A record of processing activities (Art. 30) is kept in `docs/privacy/ropa.md`.
+- A short data protection impact assessment is kept in `docs/privacy/dpia.md`. Processing is low risk, but the assessment is updated whenever a feature touches personal data.
+- Personal data breaches are reported to the supervisory authority within 72 hours where required (Art. 33), and to affected players where the risk is high (Art. 34).
+- A plain-language privacy policy page and a cookie page in the game are generated from this section, and every change to them is tracked in this repository's history.
+
+## 12. Security
+
+The security baseline follows the OWASP Application Security Verification Standard (ASVS) 4.0 level 2 and the OWASP Top 10, with practices aligned to ISO/IEC 27001 controls. Hot Potato is not certified against these standards. They are the checklist each release is reviewed against.
+
+### 12.1 Transport and browser
+
+- HTTPS only, with HSTS (`max-age=63072000; includeSubDomains; preload`) and TLS 1.2 or higher.
+- Strict Content Security Policy: `default-src 'self'`, no inline scripts, no `eval`, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'none'`.
+- `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, a restrictive `Permissions-Policy`, and `Cross-Origin-Opener-Policy: same-origin`.
+- Cookies are `__Host-`, `Secure`, `HttpOnly` and `SameSite=Lax`. State-changing routes check the `Origin` header to block cross-site request forgery.
+
+### 12.2 Application
+
+- Every input is validated against a schema and limited in size. Display names and league names are length-limited, filtered and escaped on output.
+- Database access uses parameterised queries only.
+- Errors returned to the client are generic. Details go to server logs without personal data.
+- Rate limits on every route, stricter on answer checking and league creation.
+- Vercel firewall rules and bot protection on the API.
+
+### 12.3 Secrets and access
+
+- Secrets live only in Vercel environment variables, never in the repository. Secret scanning and push protection are on in GitHub.
+- The database has separate roles: the API role can read today's content and write runs. The publishing role can read future ladders. Neither can drop tables.
+- Two-factor authentication is required on GitHub, Vercel, Neon, Upstash and the contact mailbox.
+- Production data is never copied to development. Development uses fake ladders and fake players.
+
+### 12.4 Supply chain
+
+- Dependencies are kept few and pinned with a lockfile. Dependabot and `npm audit` run on every pull request, and high-severity issues block merging.
+- GitHub CodeQL scans the code on every pull request.
+- The `main` branch is protected: changes go through pull requests with passing checks.
+
+### 12.5 Vulnerability disclosure
+
+A `/.well-known/security.txt` file points security researchers to chillwindgames@proton.me. Reports are acknowledged within 3 working days.
+
+## 13. Reliability and operations
+
+- **Ladders are published ahead of time.** Each day's ladder is approved and loaded into the database at least 7 days in advance. The midnight UTC job only flips its status to published, so a failed job cannot leave players without a game, and a second scheduled check retries it.
+- **Idempotent writes.** Each answer and run submission carries a client-generated request id, so a retried request after a network blip is never counted twice.
+- **Resilient runs.** If the connection drops mid-round, the client retries with backoff. The server's round clock keeps running, so a dropped connection cannot be used to pause the fuse, but a reload resumes the run where it stands.
+- **Graceful degradation.** If Redis is unavailable, leaderboards show the last cached version while play continues on Postgres.
+- **Backups.** Neon point-in-time restore covers at least the last 7 days. Restores are tested once per quarter.
+- **Monitoring.** Vercel logs and runtime error alerts, an uptime check on the API every minute, and an alert if a day's ladder is not published by 00:05 UTC.
+- **Environments.** Every pull request gets a Vercel preview deployment with its own test database branch. Production deploys only from `main`.
+
+## 14. Content pipeline
+
+1. AI drafts ladders: 10 categories per day, each with a title, an edge-case rule, a complete answer list with aliases, and a difficulty rating.
+2. Drafts are saved as JSON files in the **private** content repository.
+3. An editor (Lauri) reviews and approves each ladder through a pull request in that repository.
+4. On merge, a job validates the files (schema, duplicate answers, alias clashes, difficulty order) and loads them into Postgres as approved.
+5. At midnight UTC the day's ladder is published.
+
+## 15. Cost
+
+At launch everything runs on free tiers:
+
+| Service | Plan at launch | When to upgrade |
+| --- | --- | --- |
+| Vercel | Hobby (free) | Before any commercial use (ads, merch, payments), since Hobby is for non-commercial projects, or when usage limits are reached. Pro is $20 per month. |
+| Neon Postgres | Free | When storage or compute hours run out. |
+| Upstash Redis | Free | When daily commands exceed the free allowance. Pay-as-you-go after that. |
+| Domain | About €10 to €15 per year | — |
+| Proton Mail | Free | — |
+
+Costs are kept down by serving the app statically from the CDN, caching stats and leaderboards for short periods, and keeping the day's answer sets in memory instead of querying the database for every check.
+
+## 16. Build order
+
+1. **Playable run:** the app shell, the fuse and potato animations, server-side round timing and answer checking, with test ladders.
+2. **Scoring and sharing:** live score animation, end-of-run screen, share card, daily stats and the killer round.
+3. **Privacy and security baseline:** cookie, security headers, rate limits, data export and deletion, privacy page. This ships before any public launch.
+4. **Leaderboard, streaks and leagues:** global and friend leaderboards, streaks, challenge links.
+5. **Content pipeline:** private content repository, validation and scheduled publishing.
+6. **Polish:** PWA install, sound design, accessibility review, the explosion clip export.
+
+## 17. Contact
+
+- Privacy and data requests: **chillwindgames@proton.me**
+- Security reports: **chillwindgames@proton.me** (see `/.well-known/security.txt`)
