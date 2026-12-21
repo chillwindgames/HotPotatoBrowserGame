@@ -481,6 +481,6 @@ tests/unit/     Vitest: matching, scoring, game logic, content, the whole API
 tests/e2e/      Playwright: full runs in a real browser, security headers, accessibility
 ```
 
-**Deploying.** Vercel builds with `npm run build:vercel` and deploys `.vercel/output`. The environment variables are listed in [`.env.example`](.env.example). Production refuses to start without `DATABASE_URL` and `IP_HASH_SECRET`. A preview deployment without `DATABASE_URL` runs on the in-memory store with the fake ladder, which is fine for a look around but forgets runs whenever the function restarts.
+**Deploying.** Vercel builds with `npm run build:vercel` and deploys `.vercel/output`. The environment variables are listed in [`.env.example`](.env.example). Production refuses to start without `DATABASE_URL` and `IP_HASH_SECRET`. The Vercel project is `hot-potato` (region `fra1`, linked to this repository): every pull request gets a preview deployment. Until the production database and secrets are in place, production builds are switched off with Vercel's ignored build step (`[ "$VERCEL_ENV" = "production" ]`); clear that setting to go live. A preview deployment without `DATABASE_URL` runs on the in-memory store with the fake ladder, which is fine for a look around but forgets runs whenever the function restarts.
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the rules on content, privacy and pull requests.
