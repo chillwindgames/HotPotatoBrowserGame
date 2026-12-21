@@ -471,9 +471,9 @@ The rule is to learn that something broke without learning anything about player
 
 ### 13.4 Domain and DNS
 
-The game runs on Vercel's `hot-potato-pearl.vercel.app` until it moves to `spudfuse.io`. The domain is at Cloudflare Registrar with Cloudflare DNS and DNSSEC, and Cloudflare's proxy switched **off**, so players connect straight to Vercel. The proxy would hide players' IP addresses from the rate limits, decrypt all traffic at one more company, and is advised against by Vercel.
+The game moved from Vercel's `hot-potato-pearl.vercel.app` to `spudfuse.io` on 21 December 2026. The domain is at Cloudflare Registrar with Cloudflare DNS and DNSSEC, and Cloudflare's proxy switched **off**, so players connect straight to Vercel. The proxy would hide players' IP addresses from the rate limits, decrypt all traffic at one more company, and is advised against by Vercel.
 
-*As built:* setting `SITE_URL` to `https://spudfuse.io` makes the build redirect pages on the old address to the new one (`src/server/old-address.ts`). The API and files on the old address are never redirected, so runs in progress and the daily job keep working. The reasons, the DNS records, the steps and what players will notice are in [`docs/domain.md`](docs/domain.md).
+*As built:* `SITE_URL` is `https://spudfuse.io` in Production, which makes the build redirect pages on the old address to the new one (`src/server/old-address.ts`). The API and files on the old address are never redirected, so runs in progress and the daily job keep working. The reasons, the DNS records, the steps and what players will notice are in [`docs/domain.md`](docs/domain.md).
 
 ## 14. Content pipeline
 
@@ -554,6 +554,6 @@ tests/unit/     Vitest: matching, scoring, game logic, content, the whole API
 tests/e2e/      Playwright: full runs in a real browser, security headers, accessibility
 ```
 
-**Deploying.** Vercel builds with `npm run build:vercel` and deploys `.vercel/output`. The environment variables are listed in [`.env.example`](.env.example). Production refuses to start without `DATABASE_URL`, Upstash (`UPSTASH_REDIS_REST_URL` and `_TOKEN`), and an `IP_HASH_SECRET` and `CRON_SECRET` of at least 32 characters each. The Vercel project is `hot-potato` (region `fra1`, linked to this repository): every pull request gets a preview deployment. Production has been live since 21 December 2026 at <https://hot-potato-pearl.vercel.app> (puzzle #1 is that day, `EPOCH_DATE` in `src/shared/rules.ts`). Every merge to `main` deploys to production; to undo a bad release, use Instant Rollback in Vercel. A preview deployment without `DATABASE_URL` runs on the in-memory store with the fake ladder, which is fine for a look around but forgets runs whenever the function restarts.
+**Deploying.** Vercel builds with `npm run build:vercel` and deploys `.vercel/output`. The environment variables are listed in [`.env.example`](.env.example). Production refuses to start without `DATABASE_URL`, Upstash (`UPSTASH_REDIS_REST_URL` and `_TOKEN`), and an `IP_HASH_SECRET` and `CRON_SECRET` of at least 32 characters each. The Vercel project is `hot-potato` (region `fra1`, linked to this repository): every pull request gets a preview deployment. Production has been live since 21 December 2026, now at <https://spudfuse.io> (puzzle #1 is that day, `EPOCH_DATE` in `src/shared/rules.ts`). Every merge to `main` deploys to production; to undo a bad release, use Instant Rollback in Vercel. A preview deployment without `DATABASE_URL` runs on the in-memory store with the fake ladder, which is fine for a look around but forgets runs whenever the function restarts.
 
 The steps to go live, including which settings only the owner can change, are in [`docs/launch.md`](docs/launch.md). See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the rules on content, privacy and pull requests.

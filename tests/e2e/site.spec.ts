@@ -121,6 +121,8 @@ test("the privacy page explains the data and the rights", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   const text = await page.locator("main").innerText();
   for (const word of ["cookie", "delete", "export", "Vercel", "Neon"]) expect(text.toLowerCase()).toContain(word.toLowerCase());
+  // Players from before the move reach their old data without being redirected (docs/domain.md).
+  await expect(page.getByRole("link", { name: "the old address" })).toHaveAttribute("href", /^https:\/\/hot-potato-pearl\.vercel\.app\/\?stay=1$/);
   check();
 });
 
