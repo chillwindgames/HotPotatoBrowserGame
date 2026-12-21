@@ -34,7 +34,7 @@ daily-changing keyed hash for rate limits. Details: [record of processing](ropa.
 | Tracking through third parties | — | — | None loaded: no third-party scripts, fonts, embeds or analytics. | None |
 | Children's data | Low | Low | No age, contact details or messaging. Optional sign-in, if added, will include an age confirmation (Art. 8). | Low |
 | Data kept longer than needed | Low | Low | Automated retention in the daily job; deletion is immediate and cascades to runs. | Low |
-| Personal data in logs | Low | Low | Error messages are redacted (ids, IP and email addresses removed) and cut to 300 characters before logging. | Low |
+| Personal data in logs | Low | Low | Only errors and the daily job are logged. Every text field is redacted (ids, IP and email addresses, URLs, tokens) and cut to 300 characters. Logs are not sent to any other service. | Low |
 
 ## 4. Conclusion
 
@@ -43,12 +43,13 @@ The processing is low risk. No consultation with a supervisory authority is need
 ## 5. To revisit before
 
 - adding optional sign-in (email or passkey),
-- adding analytics of any kind,
+- adding analytics or browser crash reports of any kind,
 - adding ads or any other third party,
 - bringing back friend leagues, adding weekly league history, or an answer archive tied to players.
 
 ## Change log
 
+- 2026-12-21: monitoring and logging reviewed. No new personal data: error counts are plain numbers, and health checks send none. Browser crash reports and analytics were considered and left out.
 - 2026-12-21: first assessment, written with the first playable version.
 - 2026-12-21: player-chosen display names replaced by random generated names.
 - 2026-12-21: friend leagues removed; name filter, log redaction and browser isolation measures added.

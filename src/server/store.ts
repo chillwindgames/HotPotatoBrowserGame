@@ -22,6 +22,8 @@ export interface Store {
   putLadder(ladder: Ladder, status: LadderStatus): Promise<void>;
   /** Marks approved ladders up to `date` as published. Returns how many changed. */
   publishLadders(date: string): Promise<number>;
+  /** For the health check: today's ladder status, and how many days in a row after it have a playable ladder. */
+  schedule(today: string): Promise<{ today: LadderStatus | null; daysAhead: number }>;
 
   getPlayerAndRun(playerId: string, date: string): Promise<{ player: PlayerRecord | null; run: RunRecord | null }>;
   /**
@@ -44,6 +46,13 @@ export interface Store {
   deletePlayer(playerId: string): Promise<boolean>;
   /** Deletes players not seen since before `cutoffDate`. Returns how many. */
   purgeInactive(cutoffDate: string): Promise<number>;
+}
+
+/** Turns the playable ladders from `today` on into the health check's answer. */
+export function summariseSchedule(today: string, ladders: Map<string, LadderStatus>): { today: LadderStatus | null; daysAhead: number } {
+  let daysAhead = 0;
+  while (ladders.has(addDays(today, daysAhead + 1))) daysAhead++;
+  return { today: ladders.get(today) ?? null, daysAhead };
 }
 
 export const ANONYMOUS_NAME = "Anonymous potato";
@@ -102,6 +111,13 @@ export class MemoryStore implements Store {
       }
     }
     return n;
+  }
+
+  async schedule(today: string) {
+    // The development fallback serves its ladder every day.
+    if (this.fallbackLadder && this.ladders.size === 0) return { today: "published" as const, daysAhead: 30 };
+    const playable = [...this.ladders].filter(([, e]) => e.status !== "draft").map(([d, e]) => [d, e.status] as const);
+    return summariseSchedule(today, new Map(playable));
   }
 
   async getPlayerAndRun(playerId: string, date: string) {
@@ -206,6 +222,9 @@ export class MemoryStore implements Store {
           roundReached: r.currentRound,
           score: r.score,
           rounds: r.rounds,
+          attemptsThisRound: r.attempts,
+          pendingSuggestion: r.pending,
+          lastReply: r.lastRequest,
           shareCode: r.shareCode,
           startedAt: new Date(r.createdAt).toISOString(),
           finishedAt: r.finishedAt === null ? null : new Date(r.finishedAt).toISOString(),

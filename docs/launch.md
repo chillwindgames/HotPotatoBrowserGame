@@ -54,10 +54,11 @@ To move ladders to other days, rename the files and change the `date` inside the
 - Two-factor authentication is on for GitHub, Vercel, Neon, Upstash and the contact mailbox (README section 12.3).
 - In the game repository: secret scanning and push protection are on, and `main` requires a pull request with passing checks.
 - `HotPotatoContent` is private, and nobody else has access.
-- The free plans' limits (README section 13.1): Neon Free suspends the database if it runs out of compute hours, and Vercel Hobby pauses the site if it runs out of invocations. Moving to Neon Launch and Upstash pay-as-you-go before a public launch is recommended there, but is Lauri's decision.
+- The free plans' limits (README section 13.1): Neon Free suspends the database if it runs out of compute hours, and Vercel Hobby (used at launch; the project moved to Pro the same day) pauses the site if it runs out of invocations. Moving to Neon Launch and Upstash pay-as-you-go before a public launch is recommended there, but is Lauri's decision.
 
 ## After launch
 
+- **Monitoring and incidents:** see [`operations.md`](operations.md).
 - **New ladders:** open a pull request in `HotPotatoContent`; merging it loads the ladders.
 - **Game releases with a database migration:** run **Set up database** before merging the game pull request, so the schema is ready before the new code deploys. Migrations only add things, so the running version keeps working.
 - **Custom domain:** planned, see [`domain.md`](domain.md).

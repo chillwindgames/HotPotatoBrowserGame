@@ -17,6 +17,8 @@ that touches answers, player data or the API.
 3. **Privacy by default.** Do not add new personal data, cookies, local storage keys,
    third-party scripts, fonts, analytics or processors without first updating README
    section 11, the privacy page (`privacy.html`), and the records in `docs/privacy/`.
+   Log only through `src/server/log.ts`, which redacts every line, and never log requests,
+   answers or anything about a player.
 4. **No secrets in the repository.** Configuration goes in environment variables, listed
    without values in `.env.example`. Personal contact details are filled in at build time.
 5. **Keep it light.** Initial JavaScript must stay under 70 kB gzipped. Think twice before

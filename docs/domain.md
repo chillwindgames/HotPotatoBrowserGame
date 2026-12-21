@@ -2,7 +2,7 @@
 
 How the game moves from `hot-potato-pearl.vercel.app` to `spudfuse.io`, under its new name, Spudfuse. Checked against the providers' documentation on 21 December 2026.
 
-Status: **in progress**. Lauri chose `spudfuse.io` and the new name on 21 December 2026. The domain is added to Vercel (step 2) and waits to be bought (steps 1 and 3). `SITE_URL` is set to the old address until step 4, which keeps link previews and the redirect as they are.
+Status: **in progress**. Lauri chose `spudfuse.io` and the new name on 21 December 2026. The domain is added to Vercel (step 2) and its DNS records are in Cloudflare with the proxy off (steps 1 and 3). The .io registry still has to point the domain to Cloudflare before it works. `SITE_URL` is set to the old address until step 4, which keeps link previews and the redirect as they are.
 
 ## Recommendation
 
@@ -30,7 +30,7 @@ Vercel Pro includes [one domain free for its first year](https://vercel.com/docs
 - **Vercel [advises against it](https://vercel.com/docs/security/reverse-proxy).** It adds a network hop, weakens Vercel's bot protection, and can serve old pages after a release.
 - **It adds a company that sees player data.** The proxy decrypts all traffic, including the player cookie and typed answers. Cloudflare would become a processor in the privacy page, README section 11.4, the [record of processing](privacy/ropa.md) and the [DPIA](privacy/dpia.md). Keeping decryption inside the EU is [an Enterprise add-on](https://developers.cloudflare.com/data-localization/regional-services/).
 - **It could add cookies.** Cloudflare's bot features [set their own](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/cloudflare-cookies/), and the privacy page promises exactly one.
-- **It protects little that is not covered.** Vercel includes DDoS mitigation, attack mode, 3 custom firewall rules and 10 IP blocks [on the Hobby plan](https://vercel.com/docs/vercel-firewall/vercel-waf/usage-and-pricing).
+- **It protects little that is not covered.** Vercel includes DDoS mitigation, attack mode, 3 custom firewall rules and 10 IP blocks even [on the Hobby plan](https://vercel.com/docs/vercel-firewall/vercel-waf/usage-and-pricing).
 
 With DNS only, Cloudflare answers "where is this site?" and never receives the players' requests, cookies or answers. No change to the privacy page is needed for it.
 
@@ -60,7 +60,7 @@ Do **not** use Vercel's own domain redirect on the `vercel.app` address. It woul
 | A | `@` | `216.150.1.1` | The site. **DNS only.** |
 | A | `@` | `216.150.16.1` | The site. **DNS only.** |
 | CNAME | `www` | `c6b3e34727c996c6.vercel-dns-017.com` | The `www` form. **DNS only.** |
-| CAA | `@` | `0 issue "letsencrypt.org"` | Only Vercel's certificate authorities may issue certificates |
+| CAA | `@` | `0 issue "letsencrypt.org"` | Limits who may issue certificates to Vercel's authorities. Cloudflare [adds a few of its own](https://developers.cloudflare.com/ssl/edge-certificates/caa-records/) and shows a warning triangle about it, which is harmless |
 | CAA | `@` | `0 issue "pki.goog"` | Vercel's first backup |
 | CAA | `@` | `0 issue "sectigo.com"` | Vercel's second backup |
 | MX | `@` | `.` with priority 0 | The domain receives no email |
@@ -77,7 +77,7 @@ Add no AAAA record: Vercel does not support IPv6. Privacy and security email sta
 4. Check that link previews and `security.txt` show the new address.
 5. Check that `https://hot-potato-pearl.vercel.app/?stay=1` still opens the game, then add that link to the "Your rights" part of the privacy page for players who started before the move.
 6. The next day, check in Vercel's logs that the daily job ran.
-7. If the **Monitor** workflow is in use, set the GitHub repository variable `SITE_URL` to the new address, so it checks the right site.
+7. If the **Monitor** workflow is in use, set the GitHub repository variable `SITE_URL` to the new address, so it checks the right site. If an outside uptime monitor is set up (docs/operations.md), change its address too.
 8. Update the address in this file, [`launch.md`](launch.md) and the repository's website field.
 
 **To undo:** set `SITE_URL` back to `https://hot-potato-pearl.vercel.app` and redeploy. The redirect is temporary (307) so that browsers do not remember it. After a month without problems it can become permanent (308) in `src/server/old-address.ts`.
