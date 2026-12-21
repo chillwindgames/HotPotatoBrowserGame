@@ -23,7 +23,6 @@ export function App() {
   const [run, setRun] = useState<RunView | null>(null);
   const [stats, setStats] = useState<StatsResponse | null>(null);
   const [challenge, setChallenge] = useState<ChallengeResponse | null>(null);
-  const [leagueInvite, setLeagueInvite] = useState<string | null>(readParam("l"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -105,7 +104,6 @@ export function App() {
           date={state.date}
           stats={stats}
           challenge={challenge}
-          leagueInvite={leagueInvite}
           busy={busy}
           error={error}
           hasActiveRun={run?.status === "active"}
@@ -129,8 +127,6 @@ export function App() {
           stats={stats}
           displayName={state?.displayName ?? null}
           onName={(n) => setState((s) => (s ? { ...s, displayName: n } : s))}
-          leagueInvite={leagueInvite}
-          clearInvite={() => setLeagueInvite(null)}
         />
       )}
 

@@ -47,9 +47,18 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
     input.current?.focus({ preventScroll: true });
   }, [phase, round]);
 
-  // The clock: drives the fuse, the potato's mood, the ticking and the timeout report.
+  // How much of the current fuse has burned, read by the fuse drawing.
+  const runRef = useRef(run);
+  runRef.current = run;
+  const fuseProgress = () => {
+    const c = runRef.current.current;
+    if (!c) return progress.current;
+    return Math.min(1, Math.max(0, (serverNow() - c.startsAt) / FUSE_MS));
+  };
+
+  // The clock: the potato's mood, the ticking, phase changes and the timeout report.
+  // Ten checks a second are plenty for these; the fuse draws itself (see Fuse.tsx).
   useEffect(() => {
-    let raf = 0;
     const loop = () => {
       const now = serverNow();
       const c = run.current;
@@ -86,10 +95,10 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
           }
         }
       }
-      raf = requestAnimationFrame(loop);
     };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    loop();
+    const id = setInterval(loop, 100);
+    return () => clearInterval(id);
   }, [run]);
 
   useEffect(() => () => stopSizzle(), []);
@@ -238,7 +247,7 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
       </header>
 
       <section class="stage">
-        <Fuse progressRef={progress} lit={phase === "live"} />
+        <Fuse progress={fuseProgress} lit={phase === "live"} />
         <div class="category-card" aria-live="off">
           <p class="round-label">{t.roundOf(round, ROUNDS)}</p>
           {waiting && <h1 class="category intro-text">{t.getReady}</h1>}

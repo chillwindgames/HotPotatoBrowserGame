@@ -21,7 +21,7 @@ if (!url) {
         await migrate(client as unknown as pg.Client);
         migrated = true;
       }
-      await client.query("truncate ladder, category, answer, player, run, league, league_member restart identity cascade");
+      await client.query("truncate ladder, category, answer, player, run restart identity cascade");
     } finally {
       client.release();
     }

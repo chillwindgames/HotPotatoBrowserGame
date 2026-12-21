@@ -8,7 +8,6 @@ export function Home(props: {
   date: string;
   stats: StatsResponse | null;
   challenge: ChallengeResponse | null;
-  leagueInvite: string | null;
   busy: boolean;
   error: string | null;
   hasActiveRun: boolean;
@@ -31,11 +30,6 @@ export function Home(props: {
           {challenge.date === props.date
             ? t.challenge(challenge.name, challenge.round, formatPoints(challenge.score), challenge.perfect)
             : t.challengeOld}
-        </p>
-      )}
-      {props.leagueInvite && !challenge && (
-        <p class="banner" role="note">
-          {t.joinPrompt(props.leagueInvite)} {t.joinAfterPlaying}
         </p>
       )}
 

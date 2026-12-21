@@ -63,24 +63,40 @@ test("unknown paths fall back to the app", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Light the fuse" })).toBeVisible();
 });
 
-test("the home page has no automatically detectable accessibility issues", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("button", { name: "Light the fuse" })).toBeVisible();
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  expect(results.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
-});
+const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
-test("the privacy page has no automatically detectable accessibility issues", async ({ page }) => {
-  await page.goto("/privacy");
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  expect(results.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
-});
+for (const theme of ["dark", "light"] as const) {
+  test(`the home page has no automatically detectable accessibility issues (${theme} theme)`, async ({ page }) => {
+    if (theme === "light") await page.addInitScript(() => localStorage.setItem("hp_theme", "light"));
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Light the fuse" })).toBeVisible();
+    const results = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+    expect(results.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+  });
+
+  test(`the privacy page has no automatically detectable accessibility issues (${theme} theme)`, async ({ page }) => {
+    if (theme === "light") await page.addInitScript(() => localStorage.setItem("hp_theme", "light"));
+    await page.goto("/privacy");
+    const results = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+    expect(results.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+  });
+}
 
 test("the page fits a phone screen without sideways scrolling", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Light the fuse" })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("the home and privacy pages reflow at 320 px wide (WCAG 1.4.10)", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const path of ["/", "/privacy"]) {
+    await page.goto(path);
+    await page.waitForLoadState("load");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, path).toBeLessThanOrEqual(0);
+  }
 });
 
 function listFiles(dir: string): string[] {

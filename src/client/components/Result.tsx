@@ -1,11 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import type {
-  LeaderboardResponse,
-  LeagueBoardResponse,
-  LeagueSummary,
-  RunView,
-  StatsResponse,
-} from "../../shared/api-types.ts";
+import type { LeaderboardResponse, RunView, StatsResponse } from "../../shared/api-types.ts";
 import { msUntilNextDay } from "../../shared/dates.ts";
 import { formatPoints, shareText } from "../../shared/share.ts";
 import { ROUNDS } from "../../shared/rules.ts";
@@ -124,131 +118,11 @@ function NameForm(props: { name: string | null; onSaved: (n: string | null) => v
   );
 }
 
-function Leagues(props: { invite: string | null; clearInvite: () => void }) {
-  const [leagues, setLeagues] = useState<LeagueSummary[]>([]);
-  const [open, setOpen] = useState<LeagueBoardResponse | null>(null);
-  const [name, setName] = useState("");
-  const [code, setCode] = useState(props.invite ?? "");
-  const [msg, setMsg] = useState<string | null>(null);
-
-  async function refresh() {
-    const res = await api<{ leagues: LeagueSummary[] }>("GET", "/api/leagues");
-    setLeagues(res.leagues);
-  }
-  useEffect(() => {
-    void refresh().catch(() => {});
-  }, []);
-
-  async function show(c: string) {
-    if (open?.league.code === c) return setOpen(null);
-    try {
-      setOpen(await api<LeagueBoardResponse>("GET", `/api/league/${c}`));
-    } catch {
-      setMsg(t.error);
-    }
-  }
-  async function create(e: Event) {
-    e.preventDefault();
-    try {
-      const res = await api<{ league: LeagueSummary }>("POST", "/api/league", { name });
-      setName("");
-      setMsg(null);
-      await refresh();
-      await show(res.league.code);
-    } catch (err) {
-      setMsg(err instanceof ApiFailure ? err.message : t.error);
-    }
-  }
-  async function join(e: Event) {
-    e.preventDefault();
-    try {
-      const res = await api<{ league: LeagueSummary }>("POST", "/api/league/join", { code });
-      setCode("");
-      setMsg(null);
-      props.clearInvite();
-      await refresh();
-      await show(res.league.code);
-    } catch (err) {
-      setMsg(err instanceof ApiFailure ? err.message : t.error);
-    }
-  }
-  async function leave(c: string) {
-    await api("POST", "/api/league/leave", { code: c });
-    setOpen(null);
-    await refresh();
-  }
-  async function copyInvite(c: string) {
-    try {
-      await navigator.clipboard.writeText(`${location.origin}/?l=${c}`);
-      setMsg(t.copied);
-    } catch {
-      setMsg(`${location.origin}/?l=${c}`);
-    }
-  }
-
-  return (
-    <section class="card leagues">
-      <h2>{t.leagues}</h2>
-      <p class="muted">{t.leaguesIntro}</p>
-      {leagues.length > 0 && (
-        <ul class="league-list">
-          {leagues.map((l) => (
-            <li key={l.code}>
-              <button class="link" onClick={() => void show(l.code)} aria-expanded={open?.league.code === l.code}>
-                {l.name}
-              </button>
-              <span class="muted"> · {t.members(l.members)}</span>
-              {open?.league.code === l.code && (
-                <div class="league-open">
-                  <Board title={l.name} entries={open.entries} />
-                  <div class="row">
-                    <button class="btn small" onClick={() => void copyInvite(l.code)}>
-                      {t.invite}
-                    </button>
-                    <button class="btn small ghost" onClick={() => void leave(l.code)}>
-                      {t.leave}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <form class="inline-form" onSubmit={join}>
-        <label for="league-code">{t.joinCode}</label>
-        <div class="row">
-          <input id="league-code" value={code} maxLength={12} onInput={(e) => setCode((e.target as HTMLInputElement).value)} />
-          <button class="btn small" type="submit" disabled={code.trim().length < 8}>
-            {t.joinLeague}
-          </button>
-        </div>
-      </form>
-      <form class="inline-form" onSubmit={create}>
-        <label for="league-name">{t.leagueName}</label>
-        <div class="row">
-          <input id="league-name" value={name} maxLength={30} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-          <button class="btn small" type="submit" disabled={name.trim().length < 2}>
-            {t.createLeague}
-          </button>
-        </div>
-      </form>
-      {msg && (
-        <p class="form-msg" role="status">
-          {msg}
-        </p>
-      )}
-    </section>
-  );
-}
-
 export function Result(props: {
   run: RunView;
   stats: StatsResponse | null;
   displayName: string | null;
   onName: (n: string | null) => void;
-  leagueInvite: string | null;
-  clearInvite: () => void;
 }) {
   const { run } = props;
   const result = run.result!;
@@ -353,7 +227,6 @@ export function Result(props: {
         />
       </section>
       {board && <Board title={t.leaderboard} entries={board.entries.slice(0, 20)} />}
-      <Leagues invite={props.leagueInvite} clearInvite={props.clearInvite} />
     </main>
   );
 }

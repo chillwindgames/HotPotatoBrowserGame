@@ -20,3 +20,12 @@ describe("randomCode", () => {
     for (const n of counts.values()) expect(Math.abs(n - mean)).toBeLessThan(250);
   });
 });
+
+describe("log redaction", () => {
+  it("removes player ids, IP addresses and e-mail addresses", async () => {
+    const { redact } = await import("../../src/server/http.ts");
+    const line = redact("player 2f1c9a3e-1b2c-4d5e-8f90-123456789abc from 203.0.113.7 and 2001:db8::1 mail a.b@example.com");
+    expect(line).not.toMatch(/2f1c9a3e|203\.0\.113|2001:db8|example\.com/);
+    expect(line).toContain("<id>");
+  });
+});

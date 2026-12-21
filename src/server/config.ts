@@ -39,13 +39,26 @@ export function buildStore(env: Env): Store {
 export function buildLimiter(env: Env): RateLimiter {
   const url = env.UPSTASH_REDIS_REST_URL ?? env.KV_REST_API_URL;
   const token = env.UPSTASH_REDIS_REST_TOKEN ?? env.KV_REST_API_TOKEN;
-  if (url && token) return new UpstashRateLimiter(url, token);
+  if (url && token) {
+    if (!url.startsWith("https://")) throw new ConfigError("The Redis REST URL must use https");
+    return new UpstashRateLimiter(url, token);
+  }
+  // Per-instance limits are too weak for the public game: many instances, each counting alone.
+  if (isProduction(env)) throw new ConfigError("Upstash Redis (UPSTASH_REDIS_REST_URL and _TOKEN) is required in production");
   return new MemoryRateLimiter();
 }
 
+/** Secrets must be long random strings (openssl rand -hex 32 gives 64 characters). */
+const MIN_SECRET_LENGTH = 32;
+
 export function buildDeps(env: Env, overrides: Partial<Deps> = {}): Deps {
   const salt = env.IP_HASH_SECRET;
-  if (!salt && isProduction(env)) throw new ConfigError("IP_HASH_SECRET is required in production");
+  if (isProduction(env)) {
+    if (!salt || salt.length < MIN_SECRET_LENGTH) throw new ConfigError("IP_HASH_SECRET (at least 32 characters) is required in production");
+    if (!env.CRON_SECRET || env.CRON_SECRET.length < MIN_SECRET_LENGTH) {
+      throw new ConfigError("CRON_SECRET (at least 32 characters) is required in production");
+    }
+  }
   return {
     store: buildStore(env),
     limiter: buildLimiter(env),

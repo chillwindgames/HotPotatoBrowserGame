@@ -8,7 +8,6 @@ import type {
   AnswerResponse,
   ChallengeResponse,
   LeaderboardResponse,
-  LeagueBoardResponse,
   RunView,
   StateResponse,
   StatsResponse,
@@ -29,9 +28,9 @@ import {
   type PlayerRecord,
   type RunRecord,
 } from "./game.ts";
-import { cleanDisplayName, cleanLeagueName } from "./names.ts";
+import { cleanDisplayName, displayableName } from "./names.ts";
 import type { RateLimiter } from "./ratelimit.ts";
-import { isFinished, MAX_LEAGUES_PER_PLAYER, type Store } from "./store.ts";
+import { ANONYMOUS_NAME, isFinished, type Store } from "./store.ts";
 
 export interface Deps {
   store: Store;
@@ -155,8 +154,9 @@ async function readJson<T>(req: Request, schema: z.ZodType<T>): Promise<T> {
   return parsed.data;
 }
 
+/** The client's address. Vercel sets these headers itself and drops any the client sends. */
 function clientIp(req: Request): string {
-  const fwd = req.headers.get("x-forwarded-for");
+  const fwd = req.headers.get("x-vercel-forwarded-for") ?? req.headers.get("x-forwarded-for");
   if (fwd) return fwd.split(",")[0]!.trim();
   return req.headers.get("x-real-ip") ?? "unknown";
 }
@@ -167,6 +167,30 @@ async function hmacHex(secret: string, value: string): Promise<string> {
   ]);
   const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
   return [...new Uint8Array(sig)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Compares secrets in constant time (by comparing their hashes), so timing reveals nothing. */
+async function safeEqual(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(a)),
+    crypto.subtle.digest("SHA-256", enc.encode(b)),
+  ]);
+  const u = new Uint8Array(x);
+  const v = new Uint8Array(y);
+  let diff = 0;
+  for (let i = 0; i < u.length; i++) diff |= u[i]! ^ v[i]!;
+  return diff === 0;
+}
+
+/** Strips anything that could identify a player (ids, addresses) from a log line. */
+export function redact(s: string): string {
+  return s
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "<id>")
+    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, "<ip>")
+    .replace(/\b[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}\b/gi, "<ip>")
+    .replace(/[^\s@]+@[^\s@]+/g, "<email>")
+    .slice(0, 300);
 }
 
 /** IP addresses are never stored: rate-limit keys use a keyed hash that changes every day. */
@@ -318,7 +342,7 @@ route("GET", /^\/api\/run\/state$/, async (req, deps) => {
   const body: StateResponse = { date, puzzle: puzzleNumber(date), serverNow: now, run: null, displayName: null };
   if (playerId) {
     const { player, run } = await loadRun(deps, playerId, date);
-    body.displayName = player?.displayName ?? null;
+    body.displayName = displayableName(player?.displayName ?? null);
     if (run) body.run = await viewFor(deps, run, player, await requireLadder(deps, date));
   }
   return json(body);
@@ -384,7 +408,12 @@ route("GET", /^\/api\/stats\/today$/, async (_req, deps) => {
 route("GET", /^\/api\/leaderboard$/, async (_req, deps) => {
   const now = deps.now();
   const date = gameDate(now);
-  const body: LeaderboardResponse = { date, entries: await deps.store.leaderboard(date, 50, now) };
+  // Names are re-checked on the way out, so a newly blocked word also hides older names.
+  const entries = (await deps.store.leaderboard(date, 50, now)).map((e) => ({
+    ...e,
+    name: e.name === ANONYMOUS_NAME ? e.name : (displayableName(e.name) ?? ANONYMOUS_NAME),
+  }));
+  const body: LeaderboardResponse = { date, entries };
   return json(body, 200, { "Cache-Control": "public, max-age=0, s-maxage=30, stale-while-revalidate=30" });
 });
 
@@ -397,7 +426,7 @@ route("GET", /^\/api\/challenge\/([a-z0-9]{1,16})$/, async (_req, deps, [code]) 
   const body: ChallengeResponse = {
     date: run.date,
     puzzle: puzzleNumber(run.date),
-    name: found.displayName ?? "A friend",
+    name: displayableName(found.displayName) ?? "A friend",
     score: run.score,
     round: run.currentRound,
     perfect: run.status === "perfect",
@@ -422,6 +451,7 @@ route("POST", /^\/api\/me\/name$/, async (req, deps) => {
 
 route("GET", /^\/api\/me$/, async (req, deps) => {
   const playerId = readPlayerId(req, deps);
+  if (playerId) await limit(deps, `export:${playerId}`, 20, 3600);
   const data = playerId ? await deps.store.exportPlayer(playerId) : null;
   const body = {
     exportedAt: new Date(deps.now()).toISOString(),
@@ -435,59 +465,9 @@ route("GET", /^\/api\/me$/, async (req, deps) => {
 
 route("DELETE", /^\/api\/me$/, async (req, deps) => {
   const playerId = readPlayerId(req, deps);
+  if (playerId) await limit(deps, `delete:${playerId}`, 10, 3600);
   const deleted = playerId ? await deps.store.deletePlayer(playerId) : false;
   return json({ deleted }, 200, { "Set-Cookie": clearCookieHeader(deps) });
-});
-
-route("GET", /^\/api\/leagues$/, async (req, deps) => {
-  const playerId = readPlayerId(req, deps);
-  return json({ leagues: playerId ? await deps.store.listLeagues(playerId) : [] });
-});
-
-route("POST", /^\/api\/league$/, async (req, deps) => {
-  const body = await readJson(req, z.object({ name: z.string().max(80) }));
-  const playerId = readPlayerId(req, deps);
-  if (!playerId) throw new HttpError(409, "no_player", "Play today's potato first.");
-  await limit(deps, `league:${playerId}`, 5, 3600);
-  const cleaned = cleanLeagueName(body.name);
-  if (!cleaned.ok) throw new HttpError(400, "bad_name", cleaned.reason);
-  if ((await deps.store.leaguesOwnedCount(playerId)) >= MAX_LEAGUES_PER_PLAYER) {
-    throw new HttpError(409, "too_many", "You have created the most leagues allowed.");
-  }
-  const league = await deps.store.createLeague(playerId, cleaned.name, randomCode(8), gameDate(deps.now()));
-  return json({ league }, 201);
-});
-
-route("POST", /^\/api\/league\/join$/, async (req, deps) => {
-  const body = await readJson(req, z.object({ code: z.string().max(16) }));
-  const playerId = readPlayerId(req, deps);
-  if (!playerId) throw new HttpError(409, "no_player", "Play today's potato first.");
-  await limit(deps, `join:${playerId}`, 20, 3600);
-  const code = body.code.trim().toLowerCase();
-  const league = CODE_RE.test(code) ? await deps.store.joinLeague(playerId, code, gameDate(deps.now())) : null;
-  if (!league) throw new HttpError(404, "not_found", "No league with that code, or it is full.");
-  return json({ league });
-});
-
-route("POST", /^\/api\/league\/leave$/, async (req, deps) => {
-  const body = await readJson(req, z.object({ code: z.string().max(16) }));
-  const playerId = readPlayerId(req, deps);
-  const left = playerId ? await deps.store.leaveLeague(playerId, body.code.trim().toLowerCase()) : false;
-  return json({ left });
-});
-
-route("GET", /^\/api\/league\/([a-z0-9]{1,16})$/, async (req, deps, [code]) => {
-  const playerId = readPlayerId(req, deps);
-  const found = playerId && CODE_RE.test(code!) ? await deps.store.leagueMembers(code!, playerId) : null;
-  if (!found) throw new HttpError(404, "not_found", "League not found.");
-  const now = deps.now();
-  const date = gameDate(now);
-  const body: LeagueBoardResponse = {
-    date,
-    league: found.league,
-    entries: await deps.store.leaderboard(date, 200, now, found.memberIds),
-  };
-  return json(body);
 });
 
 /** Daily maintenance (Vercel Cron): publish due ladders, enforce data retention. */
@@ -495,7 +475,7 @@ route(
   "GET",
   /^\/api\/cron\/daily$/,
   async (req, deps) => {
-    if (!deps.cronSecret || req.headers.get("authorization") !== `Bearer ${deps.cronSecret}`) {
+    if (!deps.cronSecret || !(await safeEqual(req.headers.get("authorization") ?? "", `Bearer ${deps.cronSecret}`))) {
       throw new HttpError(401, "unauthorized", "Unauthorized.");
     }
     const today = gameDate(deps.now());
@@ -526,7 +506,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   } catch (e) {
     if (e instanceof HttpError) return errorResponse(e);
     // Never leak details to the client; log without personal data.
-    console.error("api_error", path, e instanceof Error ? e.name + ": " + e.message : "unknown");
+    console.error("api_error", req.method, redact(path), e instanceof Error ? redact(`${e.name}: ${e.message}`) : "unknown");
     return json({ error: "server_error", message: "Something went wrong. Please try again." }, 500);
   }
 }

@@ -63,19 +63,3 @@ create table if not exists run (
   unique (player_id, date)
 );
 create index if not exists run_date_score on run (date, score desc);
-
-create table if not exists league (
-  id            uuid primary key,
-  name          text not null check (char_length(name) between 2 and 30),
-  invite_code   text not null unique,
-  owner_id      uuid references player (id) on delete set null,
-  created_at    timestamptz not null default now()
-);
-
-create table if not exists league_member (
-  league_id     uuid not null references league (id) on delete cascade,
-  player_id     uuid not null references player (id) on delete cascade,
-  joined_at     timestamptz not null default now(),
-  primary key (league_id, player_id)
-);
-create index if not exists league_member_player on league_member (player_id);

@@ -3,12 +3,14 @@
  * and works offline once loaded. It never caches /api responses, which carry
  * game content and scores (README section 6).
  */
-const CACHE = "hp-shell-v1";
+const CACHE = "hp-shell-v2";
 const SHELL = [
   "/",
   "/privacy",
   "/manifest.webmanifest",
   "/favicon.png",
+  "/theme.js",
+  "/art/grain.webp",
   "/art/calm.webp",
   "/art/nervous.webp",
   "/art/panicked.webp",

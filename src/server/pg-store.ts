@@ -5,11 +5,11 @@
  * Dates are passed and read as text (YYYY-MM-DD) and timestamps as epoch
  * milliseconds, so behaviour does not depend on driver type parsing.
  */
-import type { LeaderboardEntry, LeagueSummary } from "../shared/api-types.ts";
+import type { LeaderboardEntry } from "../shared/api-types.ts";
 import { ROUNDS } from "../shared/rules.ts";
 import type { Ladder } from "./content.ts";
 import { lastAcceptedAt, type PlayerRecord, type RunRecord, type StoredRound } from "./game.ts";
-import { ANONYMOUS_NAME, MAX_LEAGUE_MEMBERS, type LadderStatus, type PlayerExport, type Store } from "./store.ts";
+import { ANONYMOUS_NAME, type LadderStatus, type PlayerExport, type Store } from "./store.ts";
 
 /** The one thing the store needs from a driver: parameterised queries returning rows. */
 export interface Sql {
@@ -274,21 +274,15 @@ export class PgStore implements Store {
     return { date, players, finished, reached, exploded, perfect };
   }
 
-  async leaderboard(date: string, limit: number, now: number, playerIds?: readonly string[]) {
-    const params: unknown[] = [date, now, limit, ANONYMOUS_NAME];
-    let filter = "";
-    if (playerIds) {
-      params.push(playerIds);
-      filter = "and r.player_id = any($5::uuid[])";
-    }
+  async leaderboard(date: string, limit: number, now: number) {
     const rows = await this.sql.query(
       `select rank() over (order by r.score desc)::int as rank, coalesce(p.display_name, $4) as name,
               r.score, r.current_round as round, r.status = 'perfect' as perfect
          from run r join player p on p.id = r.player_id
-        where r.date = $1::date and not r.flagged and ${FINISHED("r", "$2")} ${filter}
+        where r.date = $1::date and not r.flagged and ${FINISHED("r", "$2")}
         order by r.score desc, r.finished_at asc nulls last, r.id
         limit $3`,
-      params,
+      [date, now, limit, ANONYMOUS_NAME],
     );
     return rows.map(
       (r): LeaderboardEntry => ({
@@ -330,11 +324,7 @@ export class PgStore implements Store {
                   'date', r.date, 'status', r.status, 'roundReached', r.current_round, 'score', r.score,
                   'rounds', r.rounds, 'shareCode', r.share_code, 'startedAt', r.created_at,
                   'finishedAt', r.finished_at, 'flagged', r.flagged) order by r.date), '[]')
-                 from run r where r.player_id = p.id) as runs,
-              (select coalesce(json_agg(json_build_object(
-                  'code', l.invite_code, 'name', l.name,
-                  'members', (select count(*) from league_member m2 where m2.league_id = l.id)) order by l.name), '[]')
-                 from league l join league_member m on m.league_id = l.id where m.player_id = p.id) as leagues
+                 from run r where r.player_id = p.id) as runs
          from player p where p.id = $1::uuid`,
       [playerId],
     );
@@ -343,12 +333,11 @@ export class PgStore implements Store {
     return {
       player: row.player as Record<string, unknown>,
       runs: row.runs as Record<string, unknown>[],
-      leagues: row.leagues as LeagueSummary[],
     };
   }
 
   async deletePlayer(playerId: string) {
-    // Runs and league memberships cascade; leagues the player owned keep going without an owner.
+    // Runs cascade.
     const rows = await this.sql.query(`delete from player where id = $1::uuid returning id`, [playerId]);
     return rows.length === 1;
   }
@@ -359,83 +348,10 @@ export class PgStore implements Store {
        select count(*)::int as n from d`,
       [cutoffDate],
     );
-    await this.sql.query(
-      `delete from league l where not exists (select 1 from league_member m where m.league_id = l.id)`,
-    );
     return Number(rows[0]!.n);
   }
 
-  async createLeague(playerId: string, name: string, code: string, today: string) {
-    await this.sql.query(
-      `with p as (${UPSERT_PLAYER}),
-       l as (insert into league (id, name, invite_code, owner_id) select $3::uuid, $4, $5, p.id from p returning id)
-       insert into league_member (league_id, player_id) select l.id, $1::uuid from l`,
-      [playerId, today, crypto.randomUUID(), name, code],
-    );
-    return { code, name, members: 1 };
-  }
 
-  async joinLeague(playerId: string, code: string, today: string) {
-    const rows = await this.sql.query(
-      `with l as (select id, name, invite_code from league where invite_code = $3),
-       p as (${UPSERT_PLAYER}),
-       cnt as (select count(*)::int as n,
-                      bool_or(m.player_id = $1::uuid) as already
-                 from league_member m where m.league_id = (select id from l)),
-       ins as (
-         insert into league_member (league_id, player_id)
-         select l.id, p.id from l, p, cnt
-          where not coalesce(cnt.already, false) and cnt.n < $4
-         on conflict do nothing returning 1
-       )
-       select l.invite_code, l.name, cnt.n + (select count(*)::int from ins) as members,
-              coalesce(cnt.already, false) or exists (select 1 from ins) as member
-         from l, cnt`,
-      [playerId, today, code, MAX_LEAGUE_MEMBERS],
-    );
-    const row = rows[0];
-    if (!row || !row.member) return null;
-    return { code: String(row.invite_code), name: String(row.name), members: Number(row.members) };
-  }
-
-  async leaveLeague(playerId: string, code: string) {
-    const rows = await this.sql.query(
-      `delete from league_member m using league l
-        where m.league_id = l.id and l.invite_code = $2 and m.player_id = $1::uuid returning 1`,
-      [playerId, code],
-    );
-    return rows.length === 1;
-  }
-
-  async listLeagues(playerId: string) {
-    const rows = await this.sql.query(
-      `select l.invite_code, l.name, (select count(*)::int from league_member m2 where m2.league_id = l.id) as members
-         from league l join league_member m on m.league_id = l.id
-        where m.player_id = $1::uuid order by l.name`,
-      [playerId],
-    );
-    return rows.map((r) => ({ code: String(r.invite_code), name: String(r.name), members: Number(r.members) }));
-  }
-
-  async leagueMembers(code: string, playerId: string) {
-    const rows = await this.sql.query(
-      `select l.invite_code, l.name, array_agg(m.player_id::text) as ids
-         from league l join league_member m on m.league_id = l.id
-        where l.invite_code = $1
-        group by l.id
-       having bool_or(m.player_id = $2::uuid)`,
-      [code, playerId],
-    );
-    const row = rows[0];
-    if (!row) return null;
-    const ids = row.ids as string[];
-    return { league: { code: String(row.invite_code), name: String(row.name), members: ids.length }, memberIds: ids };
-  }
-
-  async leaguesOwnedCount(playerId: string) {
-    const rows = await this.sql.query(`select count(*)::int as n from league where owner_id = $1::uuid`, [playerId]);
-    return Number(rows[0]!.n);
-  }
 }
 
 /** After this server time an active run counts as finished (exploded). */

@@ -1,7 +1,8 @@
 /**
  * Fixed-window rate limiting. Production uses Upstash Redis over its REST API
- * with one command per check (an EVAL of INCR + EXPIRE). Without Redis, each
- * server instance keeps its own counters in memory, which is weaker but free.
+ * with one command per check (an EVAL of INCR + EXPIRE). Without Redis (local
+ * development, or while Redis is unreachable), each server instance keeps its own
+ * counters in memory. Production refuses to start without Redis (see config.ts).
  */
 export interface RateLimiter {
   /** Counts a hit; returns false if `key` is over `max` hits in the current window. */
@@ -36,10 +37,13 @@ export class UpstashRateLimiter implements RateLimiter {
   private readonly url: string;
   private readonly token: string;
   private readonly fetchImpl: typeof fetch;
-  constructor(url: string, token: string, fetchImpl: typeof fetch = fetch) {
+  /** Used while Redis is unreachable, so limits never switch off completely. */
+  private readonly fallback: RateLimiter;
+  constructor(url: string, token: string, fetchImpl: typeof fetch = fetch, fallback: RateLimiter = new MemoryRateLimiter()) {
     this.url = url;
     this.token = token;
     this.fetchImpl = fetchImpl;
+    this.fallback = fallback;
   }
 
   async hit(key: string, max: number, windowSec: number): Promise<boolean> {
@@ -50,12 +54,14 @@ export class UpstashRateLimiter implements RateLimiter {
         body: JSON.stringify(["EVAL", SCRIPT, "1", `rl:${key}`, String(windowSec)]),
         signal: AbortSignal.timeout(800),
       });
-      if (!res.ok) return true;
+      if (!res.ok) return this.fallback.hit(key, max, windowSec);
       const data = (await res.json()) as { result?: number };
-      return typeof data.result !== "number" || data.result <= max;
+      if (typeof data.result !== "number") return this.fallback.hit(key, max, windowSec);
+      return data.result <= max;
     } catch {
-      // Fail open: a Redis outage must not stop people playing (README section 13).
-      return true;
+      // A Redis outage must not stop people playing (README section 13), but limits
+      // must not switch off either: each server instance enforces them on its own meanwhile.
+      return this.fallback.hit(key, max, windowSec);
     }
   }
 }
