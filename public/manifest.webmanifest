@@ -1,0 +1,16 @@
+{
+  "name": "Hot Potato",
+  "short_name": "Hot Potato",
+  "description": "A daily word game against the fuse. 10 categories, one miss and the potato explodes.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff4e0",
+  "theme_color": "#fff4e0",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

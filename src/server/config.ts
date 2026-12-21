@@ -1,0 +1,59 @@
+/**
+ * Builds the API's dependencies from environment variables. Secrets come only
+ * from the environment (Vercel project settings), never from the repository.
+ */
+import { neon } from "@neondatabase/serverless";
+import sampleLadder from "../../content/sample/sample-ladder.json" with { type: "json" };
+import { validateLadder } from "./content.ts";
+import type { Deps } from "./http.ts";
+import { PgStore, type Sql } from "./pg-store.ts";
+import { MemoryRateLimiter, UpstashRateLimiter, type RateLimiter } from "./ratelimit.ts";
+import { MemoryStore, type Store } from "./store.ts";
+
+export type Env = Record<string, string | undefined>;
+
+export class ConfigError extends Error {}
+
+/** The fake development ladder, validated. Served only when no database is configured outside production. */
+export function sampleLadderData() {
+  const result = validateLadder(sampleLadder);
+  if (!result.ok) throw new ConfigError(`sample ladder invalid: ${result.errors.join("; ")}`);
+  return result.ladder;
+}
+
+export function isProduction(env: Env): boolean {
+  return env.VERCEL_ENV === "production";
+}
+
+export function neonSql(url: string): Sql {
+  const sql = neon(url);
+  return { query: (text, params) => sql.query(text, params ?? []) as Promise<Record<string, unknown>[]> };
+}
+
+export function buildStore(env: Env): Store {
+  if (env.DATABASE_URL) return new PgStore(neonSql(env.DATABASE_URL));
+  if (isProduction(env)) throw new ConfigError("DATABASE_URL is required in production");
+  return new MemoryStore(sampleLadderData());
+}
+
+export function buildLimiter(env: Env): RateLimiter {
+  const url = env.UPSTASH_REDIS_REST_URL ?? env.KV_REST_API_URL;
+  const token = env.UPSTASH_REDIS_REST_TOKEN ?? env.KV_REST_API_TOKEN;
+  if (url && token) return new UpstashRateLimiter(url, token);
+  return new MemoryRateLimiter();
+}
+
+export function buildDeps(env: Env, overrides: Partial<Deps> = {}): Deps {
+  const salt = env.IP_HASH_SECRET;
+  if (!salt && isProduction(env)) throw new ConfigError("IP_HASH_SECRET is required in production");
+  return {
+    store: buildStore(env),
+    limiter: buildLimiter(env),
+    now: Date.now,
+    ipSalt: salt ?? "development-only-salt",
+    cronSecret: env.CRON_SECRET ?? null,
+    secureCookies: true,
+    contactEmail: env.CONTACT_EMAIL ?? null,
+    ...overrides,
+  };
+}

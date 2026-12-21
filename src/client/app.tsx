@@ -1,0 +1,175 @@
+import { useEffect, useState } from "preact/hooks";
+import type { ChallengeResponse, RunView, StateResponse, StatsResponse } from "../shared/api-types.ts";
+import { api, ApiFailure } from "./api.ts";
+import { Game } from "./components/Game.tsx";
+import { Home } from "./components/Home.tsx";
+import { GearIcon, SpeakerIcon } from "./components/Icons.tsx";
+import { Result } from "./components/Result.tsx";
+import { loadCalmMotion, MOTION_KEY, Settings } from "./components/Settings.tsx";
+import { isMuted, loadSoundPref, setMuted, sfx, unlockAudio } from "./sound.ts";
+import { t } from "./strings.ts";
+
+type Screen = "loading" | "home" | "game" | "result";
+const CODE_RE = /^[23456789abcdefghjkmnpqrstuvwxyz]{8,12}$/;
+
+function readParam(name: string): string | null {
+  const v = new URLSearchParams(location.search).get(name)?.trim().toLowerCase() ?? null;
+  return v && CODE_RE.test(v) ? v : null;
+}
+
+export function App() {
+  const [screen, setScreen] = useState<Screen>("loading");
+  const [state, setState] = useState<StateResponse | null>(null);
+  const [run, setRun] = useState<RunView | null>(null);
+  const [stats, setStats] = useState<StatsResponse | null>(null);
+  const [challenge, setChallenge] = useState<ChallengeResponse | null>(null);
+  const [leagueInvite, setLeagueInvite] = useState<string | null>(readParam("l"));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [muted, setMutedState] = useState(loadSoundPref());
+  const [calmMotion, setCalmMotion] = useState(loadCalmMotion());
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("calm-motion", calmMotion);
+  }, [calmMotion]);
+
+  async function load() {
+    try {
+      const s = await api<StateResponse>("GET", "/api/run/state");
+      setState(s);
+      setRun(s.run);
+      setScreen(s.run?.result ? "result" : "home");
+    } catch (e) {
+      setError(e instanceof ApiFailure && e.code === "no_ladder" ? t.noLadder : t.error);
+      setScreen("home");
+    }
+    api<StatsResponse>("GET", "/api/stats/today").then(setStats, () => {});
+    const c = readParam("c");
+    if (c) api<ChallengeResponse>("GET", `/api/challenge/${c}`).then(setChallenge, () => {});
+  }
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function play() {
+    unlockAudio();
+    sfx.click();
+    if (run && run.status === "active") {
+      setScreen("game");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api<{ created: boolean; run: RunView }>("POST", "/api/run/start", {});
+      setRun(res.run);
+      setScreen(res.run.result ? "result" : "game");
+    } catch (e) {
+      setError(e instanceof ApiFailure && e.code === "no_ladder" ? t.noLadder : t.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function finished(r: RunView) {
+    setRun(r);
+    setScreen("result");
+    api<StatsResponse>("GET", "/api/stats/today").then(setStats, () => {});
+    window.scrollTo(0, 0);
+  }
+
+  function toggleSound() {
+    unlockAudio();
+    setMuted(!muted);
+    setMutedState(!muted);
+  }
+
+  return (
+    <div class={`app screen-${screen}`}>
+      <nav class="topbar" aria-label="Game controls">
+        <button class="icon-btn" onClick={toggleSound} aria-pressed={!muted} aria-label={muted ? t.soundOff : t.soundOn}>
+          <SpeakerIcon muted={muted} />
+        </button>
+        <button class="icon-btn" onClick={() => setSettingsOpen(true)} aria-label={t.settings}>
+          <GearIcon />
+        </button>
+      </nav>
+
+      {screen === "loading" && <div class="loading" aria-busy="true" />}
+      {screen === "home" && state && (
+        <Home
+          puzzle={state.puzzle}
+          date={state.date}
+          stats={stats}
+          challenge={challenge}
+          leagueInvite={leagueInvite}
+          busy={busy}
+          error={error}
+          hasActiveRun={run?.status === "active"}
+          onPlay={() => void play()}
+        />
+      )}
+      {screen === "home" && !state && (
+        <main class="home">
+          <p class="banner error" role="alert">
+            {error ?? t.error}
+          </p>
+          <button class="btn big" onClick={() => void load()}>
+            ↻
+          </button>
+        </main>
+      )}
+      {screen === "game" && run && <Game run={run} onFinished={finished} announce={setAnnouncement} />}
+      {screen === "result" && run?.result && (
+        <Result
+          run={run}
+          stats={stats}
+          displayName={state?.displayName ?? null}
+          onName={(n) => setState((s) => (s ? { ...s, displayName: n } : s))}
+          leagueInvite={leagueInvite}
+          clearInvite={() => setLeagueInvite(null)}
+        />
+      )}
+
+      {screen !== "game" && (
+        <footer class="footer">
+          <a href="/privacy">{t.footerPrivacy}</a>
+          <button class="link" onClick={() => setSettingsOpen(true)}>
+            {t.footerData}
+          </button>
+          <a href="/.well-known/security.txt">{t.footerSecurity}</a>
+        </footer>
+      )}
+
+      {settingsOpen && (
+        <Settings
+          onClose={() => {
+            setSettingsOpen(false);
+            setMutedState(isMuted());
+          }}
+          calmMotion={calmMotion}
+          onCalmMotion={(v) => {
+            setCalmMotion(v);
+            try {
+              localStorage.setItem(MOTION_KEY, v ? "1" : "0");
+            } catch {
+              /* ignore */
+            }
+          }}
+          onDeleted={() => {
+            setRun(null);
+            setState((s) => (s ? { ...s, run: null, displayName: null } : s));
+            setScreen("home");
+          }}
+        />
+      )}
+
+      <div class="sr-only" aria-live="polite" role="status">
+        {announcement}
+      </div>
+    </div>
+  );
+}

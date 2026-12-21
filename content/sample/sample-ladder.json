@@ -1,0 +1,116 @@
+{
+  "_comment": "FAKE development ladder. Every category and answer below is invented. Real ladders live in the private content repository and must never be committed here.",
+  "date": "2000-01-01",
+  "categories": [
+    {
+      "round": 1,
+      "title": "Sample 1: Made-up fruits",
+      "rule": "Development ladder. Accepted: Zorbleberry, Plimmet, Quassberry, Blontomelon, Fizzgrape.",
+      "difficulty": 1,
+      "answers": [
+        { "canonical": "Zorbleberry", "aliases": ["Zorble berry"] },
+        { "canonical": "Plimmet", "aliases": [] },
+        { "canonical": "Quassberry", "aliases": [] },
+        { "canonical": "Blontomelon", "aliases": ["Blonto melon"] },
+        { "canonical": "Fizzgrape", "aliases": [] }
+      ]
+    },
+    {
+      "round": 2,
+      "title": "Sample 2: Imaginary car makers",
+      "rule": "Development ladder. Accepted: Vroomster, Krankwell, Motozilla, Snorkel & Sons.",
+      "difficulty": 2,
+      "answers": [
+        { "canonical": "Vroomster", "aliases": [] },
+        { "canonical": "Krankwell", "aliases": [] },
+        { "canonical": "Motozilla", "aliases": [] },
+        { "canonical": "Snorkel & Sons", "aliases": ["Snorkel"] }
+      ]
+    },
+    {
+      "round": 3,
+      "title": "Sample 3: Capitals of invented countries",
+      "rule": "Development ladder. Accepted: Glimmerholt, Port Wobble, Saint Fennick, Ölbrück.",
+      "difficulty": 3,
+      "answers": [
+        { "canonical": "Glimmerholt", "aliases": [] },
+        { "canonical": "Port Wobble", "aliases": [] },
+        { "canonical": "Saint Fennick", "aliases": [] },
+        { "canonical": "Ölbrück", "aliases": ["Oelbrueck"] }
+      ]
+    },
+    {
+      "round": 4,
+      "title": "Sample 4: Fictional film studio hits",
+      "rule": "Development ladder. Accepted: The Toaster Who Knew Too Much, Socks in Space, Gerald's Big Day.",
+      "difficulty": 4,
+      "answers": [
+        { "canonical": "The Toaster Who Knew Too Much", "aliases": ["Toaster Who Knew"] },
+        { "canonical": "Socks in Space", "aliases": [] },
+        { "canonical": "Gerald's Big Day", "aliases": [] }
+      ]
+    },
+    {
+      "round": 5,
+      "title": "Sample 5: Pretend gases",
+      "rule": "Development ladder. Accepted: Fluffium, Snorgon, Wheezine.",
+      "difficulty": 5,
+      "answers": [
+        { "canonical": "Fluffium", "aliases": [] },
+        { "canonical": "Snorgon", "aliases": [] },
+        { "canonical": "Wheezine", "aliases": [] }
+      ]
+    },
+    {
+      "round": 6,
+      "title": "Sample 6: Tragedies by the poet Quillsby",
+      "rule": "Development ladder. Accepted: The Lament of Dorrin, Mabel Unbound.",
+      "difficulty": 6,
+      "answers": [
+        { "canonical": "The Lament of Dorrin", "aliases": ["Lament of Dorrin"] },
+        { "canonical": "Mabel Unbound", "aliases": [] }
+      ]
+    },
+    {
+      "round": 7,
+      "title": "Sample 7: Moons of the planet Zibb",
+      "rule": "Development ladder. Accepted: Tink, Plodd, Wumbo.",
+      "difficulty": 7,
+      "answers": [
+        { "canonical": "Tink", "aliases": [] },
+        { "canonical": "Plodd", "aliases": [] },
+        { "canonical": "Wumbo", "aliases": [] }
+      ]
+    },
+    {
+      "round": 8,
+      "title": "Sample 8: Neighbours of Glimland",
+      "rule": "Development ladder. Accepted: Norbia, Saint Quent.",
+      "difficulty": 8,
+      "answers": [
+        { "canonical": "Norbia", "aliases": [] },
+        { "canonical": "Saint Quent", "aliases": [] }
+      ]
+    },
+    {
+      "round": 9,
+      "title": "Sample 9: Prizes of the Snorkel Foundation",
+      "rule": "Development ladder. Accepted: Golden Flipper, Soggy Medal.",
+      "difficulty": 9,
+      "answers": [
+        { "canonical": "Golden Flipper", "aliases": [] },
+        { "canonical": "Soggy Medal", "aliases": [] }
+      ]
+    },
+    {
+      "round": 10,
+      "title": "Sample 10: Kings of Fennoria who reigned in the 1700s",
+      "rule": "Development ladder. Reigned at any point in the 1700s. Accepted: Bartholomew III, Ödvard II.",
+      "difficulty": 10,
+      "answers": [
+        { "canonical": "Bartholomew III", "aliases": ["Barty III"] },
+        { "canonical": "Ödvard II", "aliases": [] }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,307 @@
+import { useEffect, useRef, useState } from "preact/hooks";
+import type { AnswerResponse, RunView } from "../../shared/api-types.ts";
+import { FUSE_MS, ROUNDS } from "../../shared/rules.ts";
+import { api, ApiFailure, serverNow } from "../api.ts";
+import { sfx, startSizzle, stopSizzle, vibrate } from "../sound.ts";
+import { t } from "../strings.ts";
+import { Fuse } from "./Fuse.tsx";
+import { moodFor, Potato, type Mood } from "./Potato.tsx";
+import { ScoreCounter } from "./ScoreCounter.tsx";
+
+type Feedback = { kind: "wrong" | "correct" | "near" | "error"; text: string; key: number } | null;
+
+/** How hot the kitchen is: 0 at round 1, 1 at round 10. */
+export function heatFor(round: number): number {
+  return Math.min(1, Math.max(0, (round - 1) / (ROUNDS - 1)));
+}
+
+export function Game(props: { run: RunView; onFinished: (run: RunView) => void; announce: (s: string) => void }) {
+  const [run, setRun] = useState(props.run);
+  const [text, setText] = useState("");
+  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [suggestion, setSuggestion] = useState<string | null>(props.run.pending?.suggestion ?? null);
+  const [suggestionFor, setSuggestionFor] = useState<string | null>(null);
+  const [phase, setPhase] = useState<"intro" | "live" | "toss" | "boom">("intro");
+  const [mood, setMood] = useState<Mood>("calm");
+  const [lastPoints, setLastPoints] = useState<{ points: number; key: number } | null>(null);
+  const progress = useRef(0);
+  const input = useRef<HTMLInputElement>(null);
+  const busy = useRef(false);
+  const timeoutSent = useRef<number | null>(null);
+  const lastTick = useRef(-1);
+  const litRound = useRef(0);
+  const finished = useRef(false);
+
+  const current = run.current;
+  const round = current?.round ?? run.result?.reachedRound ?? 1;
+  // Keep showing the last category while the potato explodes.
+  const lastCategory = useRef(current);
+  if (current) lastCategory.current = current;
+  const category = current ?? lastCategory.current;
+
+  // Keep the keyboard up: the input keeps focus for the whole run.
+  useEffect(() => {
+    input.current?.focus({ preventScroll: true });
+  }, [phase, round]);
+
+  // The clock: drives the fuse, the potato's mood, the ticking and the timeout report.
+  useEffect(() => {
+    let raf = 0;
+    const loop = () => {
+      const now = serverNow();
+      const c = run.current;
+      if (c && !finished.current) {
+        if (now < c.startsAt) {
+          progress.current = 0;
+          setPhase((p) => (p === "toss" || p === "boom" ? p : "intro"));
+        } else {
+          const elapsed = now - c.startsAt;
+          const left = Math.max(0, 1 - elapsed / FUSE_MS);
+          progress.current = 1 - left;
+          // Light each round's fuse exactly once. A loop still holding the previous
+          // round (before React swaps it out) must not undo the toss animation.
+          if (litRound.current !== c.round) {
+            litRound.current = c.round;
+            setPhase((p) => (p === "boom" ? p : "live"));
+            setFeedback((f) => (f?.kind === "correct" ? null : f));
+            props.announce(t.announceRound(c.round, c.title));
+            startSizzle(heatFor(c.round));
+          }
+          setMood(moodFor(c.round, left));
+          const secondsLeft = Math.ceil((FUSE_MS - elapsed) / 1000);
+          if (secondsLeft !== lastTick.current && secondsLeft > 0) {
+            lastTick.current = secondsLeft;
+            if (secondsLeft <= 3) {
+              sfx.tick(true);
+              vibrate(30);
+            } else if (secondsLeft <= 5) sfx.tick(false);
+            if (secondsLeft === 5) props.announce(t.secondsLeft(5));
+          }
+          if (elapsed >= FUSE_MS && timeoutSent.current !== c.round) {
+            timeoutSent.current = c.round;
+            void reportTimeout(c.round);
+          }
+        }
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [run]);
+
+  useEffect(() => () => stopSizzle(), []);
+
+  function apply(res: AnswerResponse) {
+    setRun(res.run);
+    if (res.run.status !== "active" && !finished.current) {
+      finished.current = true;
+      stopSizzle();
+      if (res.run.status === "perfect") {
+        setMood("cooled");
+        sfx.perfect();
+        setTimeout(() => props.onFinished(res.run), 1600);
+      } else {
+        setPhase("boom");
+        sfx.boom();
+        vibrate([80, 40, 200]);
+        setTimeout(() => props.onFinished(res.run), 2400);
+      }
+    }
+  }
+
+  async function reportTimeout(r: number) {
+    // Wait a moment so the server's clock agrees the fuse is out.
+    await new Promise((res) => setTimeout(res, 300));
+    try {
+      const res = await api<AnswerResponse>("POST", "/api/run/timeout", { round: r });
+      if (res.run.status === "active" && res.run.current?.round === r) {
+        // Clocks disagree slightly; ask again shortly.
+        timeoutSent.current = null;
+      }
+      apply(res);
+    } catch {
+      timeoutSent.current = null;
+    }
+  }
+
+  async function send(kind: "answer" | "confirm", accept = true) {
+    const c = run.current;
+    if (!c || busy.current || finished.current) return;
+    if (serverNow() < c.startsAt) return;
+    const answer = text.trim();
+    if (kind === "answer" && answer === "") return;
+    busy.current = true;
+    const requestId = crypto.randomUUID();
+    try {
+      const res =
+        kind === "answer"
+          ? await api<AnswerResponse>("POST", "/api/run/answer", { round: c.round, text: answer, requestId })
+          : await api<AnswerResponse>("POST", "/api/run/confirm", { round: c.round, accept, requestId });
+      switch (res.outcome) {
+        case "correct": {
+          sfx.correct();
+          vibrate(20);
+          setText("");
+          setSuggestion(null);
+          setLastPoints({ points: res.points ?? 0, key: Date.now() });
+          setFeedback({ kind: "correct", text: `+${res.points}`, key: Date.now() });
+          props.announce(t.announceCorrect(res.points ?? 0));
+          setPhase("toss");
+          stopSizzle();
+          lastTick.current = -1;
+          break;
+        }
+        case "near_miss":
+          sfx.nearMiss();
+          setSuggestion(res.suggestion ?? null);
+          setSuggestionFor(answer);
+          setFeedback({ kind: "near", text: t.didYouMean(res.suggestion ?? ""), key: Date.now() });
+          props.announce(t.didYouMean(res.suggestion ?? ""));
+          break;
+        case "wrong":
+          sfx.wrong();
+          vibrate(60);
+          setSuggestion(null);
+          setText("");
+          setFeedback({ kind: "wrong", text: t.wrong[Math.floor(Math.random() * t.wrong.length)]!, key: Date.now() });
+          props.announce(t.announceWrong);
+          break;
+        default:
+          break;
+      }
+      apply(res);
+    } catch (e) {
+      const msg = e instanceof ApiFailure && e.code === "offline" ? t.offline : t.error;
+      setFeedback({ kind: "error", text: msg, key: Date.now() });
+    } finally {
+      busy.current = false;
+      input.current?.focus({ preventScroll: true });
+    }
+  }
+
+  function onSubmit(e: Event) {
+    e.preventDefault();
+    // A near miss is confirmed by submitting the same text again.
+    if (suggestion && text.trim() === suggestionFor) void send("confirm", true);
+    else void send("answer");
+  }
+
+  function onInput(e: Event) {
+    const v = (e.target as HTMLInputElement).value;
+    setText(v);
+    if (suggestion && v.trim() !== suggestionFor) {
+      setSuggestion(null);
+      setFeedback(null);
+    }
+  }
+
+  const heat = heatFor(round);
+  const showCategory = (phase === "live" || phase === "boom") && category;
+  const waiting = (phase === "intro" || phase === "toss") && current;
+
+  return (
+    <main class={`game phase-${phase}`} data-heat={Math.round(heat * 10)} style={{ "--heat": String(heat) }}>
+      <header class="hud">
+        <ol class="ladder" aria-label={t.roundOf(round, ROUNDS)}>
+          {Array.from({ length: ROUNDS }, (_, i) => {
+            const r = i + 1;
+            const cleared = run.rounds.find((x) => x.round === r);
+            const cls = cleared ? `done band-${cleared.band}` : r === round ? "now" : "";
+            return <li key={r} class={cls} aria-hidden="true" />;
+          })}
+        </ol>
+        <div class="score" aria-live="off">
+          <ScoreCounter value={run.score} class="score-value" />
+          <span class="score-unit">{t.points}</span>
+          {lastPoints && (
+            <span key={lastPoints.key} class="points-pop">
+              +{lastPoints.points}
+            </span>
+          )}
+        </div>
+      </header>
+
+      <section class="stage">
+        <Fuse progressRef={progress} lit={phase === "live"} />
+        <div class="category-card" aria-live="off">
+          <p class="round-label">{t.roundOf(round, ROUNDS)}</p>
+          {waiting && <h1 class="category intro-text">{t.getReady}</h1>}
+          {showCategory && (
+            <>
+              <h1 class="category">{category.title}</h1>
+              <p class="rule">{category.rule}</p>
+            </>
+          )}
+        </div>
+        <div class="potato-wrap">
+          {phase === "boom" ? (
+            <img class="explosion" src="/art/explosion.webp" alt="The potato explodes into mashed potato" width={320} height={320} />
+          ) : (
+            <Potato
+              key={phase === "toss" ? `toss-${round}` : `potato-${round}`}
+              mood={phase === "toss" ? "calm" : mood}
+              className={phase === "toss" ? "toss" : "drop-in"}
+            />
+          )}
+        </div>
+        {phase === "boom" && <p class="boom-text">{t.boom}</p>}
+      </section>
+
+      <form class="answer-bar" onSubmit={onSubmit} autocomplete="off">
+        {feedback && (
+          <p key={feedback.key} class={`feedback ${feedback.kind}`} role="status">
+            {feedback.text}
+            {feedback.kind === "near" && <span class="hint"> {t.confirmHint}</span>}
+          </p>
+        )}
+        {suggestion && (
+          <div class="near-actions">
+            <button type="button" class="btn small yes" onClick={() => void send("confirm", true)}>
+              {t.yes}
+            </button>
+            <button
+              type="button"
+              class="btn small ghost"
+              onClick={() => {
+                setSuggestion(null);
+                setFeedback(null);
+                setText("");
+                void send("confirm", false);
+              }}
+            >
+              {t.no}
+            </button>
+          </div>
+        )}
+        <div class="answer-row">
+          <label class="sr-only" for="answer">
+            {t.inputLabel}
+          </label>
+          <input
+            id="answer"
+            ref={input}
+            value={text}
+            onInput={onInput}
+            placeholder={t.inputPlaceholder}
+            maxLength={60}
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck={false}
+            enterkeyhint="send"
+            // Turns off iOS autocorrect suggestions.
+            {...{ autocorrect: "off" }}
+            disabled={phase === "boom"}
+            aria-describedby="round-status"
+          />
+          {/* Never disabled while playing: a disabled submit button would swallow a fast Enter. send() ignores empty input. */}
+          <button type="submit" class="btn throw" disabled={phase === "boom"}>
+            {t.submit}
+          </button>
+        </div>
+        <p id="round-status" class="sr-only">
+          {current ? t.roundOf(current.round, ROUNDS) : ""}
+        </p>
+      </form>
+    </main>
+  );
+}

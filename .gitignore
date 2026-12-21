@@ -1,3 +1,21 @@
 # Local agent context notes (not committed)
 AGENTS.md
 agents.md
+
+# Dependencies and build output
+node_modules/
+dist/
+.vercel/
+
+# Test output
+test-results/
+playwright-report/
+coverage/
+
+# Local secrets: never commit these
+.env
+.env.*
+!.env.example
+
+# Private content must never enter this public repository
+content/private/

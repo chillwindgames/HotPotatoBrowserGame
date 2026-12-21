@@ -1,0 +1,296 @@
+/**
+ * The rules engine. Pure functions over a run record; the server clock is
+ * passed in, so the engine is deterministic and easy to test.
+ */
+import {
+  BETWEEN_ROUNDS_MS,
+  FIRST_ROUND_DELAY_MS,
+  FUSE_MS,
+  MAX_ATTEMPTS_PER_ROUND,
+  NETWORK_GRACE_MS,
+  PERFECT_DAY_BONUS,
+  ROUNDS,
+  roundPoints,
+  speedBand,
+} from "../shared/rules.ts";
+import { puzzleNumber } from "../shared/dates.ts";
+import type { AnswerOutcome, RevealRound, RunResult, RunStatus, RunView } from "../shared/api-types.ts";
+import type { CompiledLadder } from "./content.ts";
+import { matchAnswer } from "./match.ts";
+
+export interface StoredRound {
+  round: number;
+  answer: string;
+  elapsedMs: number;
+  points: number;
+}
+
+export interface RunRecord {
+  id: string;
+  playerId: string;
+  date: string;
+  status: RunStatus;
+  /** The round in play, or the round the run ended on. */
+  currentRound: number;
+  /** Server time when the current round's fuse lit (epoch ms). */
+  roundStartedAt: number;
+  score: number;
+  rounds: StoredRound[];
+  pending: { round: number; canonical: string } | null;
+  attempts: number;
+  lastRequest: { id: string; response: string } | null;
+  shareCode: string;
+  flagged: boolean;
+  createdAt: number;
+  finishedAt: number | null;
+  version: number;
+}
+
+export interface PlayerRecord {
+  id: string;
+  displayName: string | null;
+  createdAt: number;
+  lastSeenDate: string;
+  lastPlayedDate: string | null;
+  streak: number;
+  bestStreak: number;
+  perfectDays: number;
+}
+
+/** Rounds answered faster than this look automated. */
+const SUSPICIOUS_ELAPSED_MS = 400;
+const SUSPICIOUS_ROUNDS = 3;
+const REVEAL_SAMPLES = 6;
+
+export function newRun(args: {
+  id: string;
+  playerId: string;
+  date: string;
+  shareCode: string;
+  now: number;
+}): RunRecord {
+  return {
+    id: args.id,
+    playerId: args.playerId,
+    date: args.date,
+    status: "active",
+    currentRound: 1,
+    roundStartedAt: args.now + FIRST_ROUND_DELAY_MS,
+    score: 0,
+    rounds: [],
+    pending: null,
+    attempts: 0,
+    lastRequest: null,
+    shareCode: args.shareCode,
+    flagged: false,
+    createdAt: args.now,
+    finishedAt: null,
+    version: 0,
+  };
+}
+
+/** Latest server time at which an answer for the current round still counts. */
+export function lastAcceptedAt(run: RunRecord): number {
+  return run.roundStartedAt + FUSE_MS + NETWORK_GRACE_MS;
+}
+
+function explode(run: RunRecord, at: number): void {
+  run.status = "exploded";
+  run.pending = null;
+  run.finishedAt = at;
+  finish(run);
+}
+
+function finish(run: RunRecord): void {
+  const quick = run.rounds.filter((r) => r.elapsedMs < SUSPICIOUS_ELAPSED_MS).length;
+  run.flagged = quick >= SUSPICIOUS_ROUNDS;
+}
+
+/** Applies the fuse: an active run whose time is up explodes. Returns true if it changed. */
+export function settle(run: RunRecord, now: number): boolean {
+  if (run.status !== "active") return false;
+  if (now > lastAcceptedAt(run)) {
+    explode(run, run.roundStartedAt + FUSE_MS);
+    return true;
+  }
+  return false;
+}
+
+function clearRound(run: RunRecord, canonical: string, now: number): number {
+  const elapsed = Math.max(0, now - run.roundStartedAt);
+  const points = roundPoints(run.currentRound, Math.min(elapsed, FUSE_MS));
+  run.rounds.push({ round: run.currentRound, answer: canonical, elapsedMs: elapsed, points });
+  run.score += points;
+  run.pending = null;
+  run.attempts = 0;
+  if (run.currentRound === ROUNDS) {
+    run.status = "perfect";
+    run.score += PERFECT_DAY_BONUS;
+    run.finishedAt = now;
+    finish(run);
+  } else {
+    run.currentRound += 1;
+    run.roundStartedAt = now + BETWEEN_ROUNDS_MS;
+  }
+  return points;
+}
+
+export class RoundNotStartedError extends Error {}
+
+export interface Outcome {
+  outcome: AnswerOutcome;
+  points?: number;
+  suggestion?: string;
+}
+
+function guard(run: RunRecord, round: number, now: number): Outcome | null {
+  if (settle(run, now)) return { outcome: "too_late" };
+  if (run.status !== "active") return { outcome: "not_active" };
+  if (round !== run.currentRound) return { outcome: "not_active" };
+  if (now < run.roundStartedAt) throw new RoundNotStartedError();
+  return null;
+}
+
+/** Checks a typed answer for `round`. Mutates the run. */
+export function submitAnswer(
+  run: RunRecord,
+  ladder: CompiledLadder,
+  round: number,
+  text: string,
+  now: number,
+): Outcome {
+  const blocked = guard(run, round, now);
+  if (blocked) return blocked;
+  if (run.attempts >= MAX_ATTEMPTS_PER_ROUND) return { outcome: "wrong" };
+  run.attempts += 1;
+  const category = ladder.categories[run.currentRound - 1]!;
+  const result = matchAnswer(category.compiled, text);
+  switch (result.kind) {
+    case "correct":
+      return { outcome: "correct", points: clearRound(run, result.canonical, now) };
+    case "near_miss":
+      run.pending = { round: run.currentRound, canonical: result.canonical };
+      return { outcome: "near_miss", suggestion: result.canonical };
+    case "wrong":
+      run.pending = null;
+      return { outcome: "wrong" };
+  }
+}
+
+/** Accepts or rejects the pending near-miss correction. Mutates the run. */
+export function confirmSuggestion(run: RunRecord, round: number, accept: boolean, now: number): Outcome {
+  const blocked = guard(run, round, now);
+  if (blocked) return blocked;
+  const pending = run.pending;
+  if (!pending || pending.round !== run.currentRound) return { outcome: "wrong" };
+  if (!accept) {
+    run.pending = null;
+    return { outcome: "wrong" };
+  }
+  return { outcome: "correct", points: clearRound(run, pending.canonical, now) };
+}
+
+/**
+ * The client reports that its fuse burned out. The server agrees only if its
+ * own clock says so (with a small tolerance for clock rounding).
+ */
+export function reportTimeout(run: RunRecord, round: number, now: number): boolean {
+  if (run.status !== "active" || round !== run.currentRound) return false;
+  if (now >= run.roundStartedAt + FUSE_MS - 250) {
+    explode(run, Math.min(now, run.roundStartedAt + FUSE_MS));
+    return true;
+  }
+  return false;
+}
+
+/** Highest round the player saw: the one they exploded on, or 10. */
+export function reachedRound(run: RunRecord): number {
+  return run.currentRound;
+}
+
+function hash32(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** A stable sample of valid answers for a round, never the full list. */
+export function sampleAnswers(all: readonly string[], exclude: string | null, seed: string, n = REVEAL_SAMPLES): string[] {
+  return all
+    .filter((a) => a !== exclude)
+    .map((a) => ({ a, k: hash32(`${seed}|${a}`) }))
+    .sort((x, y) => x.k - y.k)
+    .slice(0, n)
+    .map((x) => x.a);
+}
+
+export function buildReveal(run: RunRecord, ladder: CompiledLadder): RevealRound[] {
+  const out: RevealRound[] = [];
+  for (let r = 1; r <= reachedRound(run); r++) {
+    const c = ladder.categories[r - 1]!;
+    const yours = run.rounds.find((x) => x.round === r)?.answer ?? null;
+    out.push({
+      round: r,
+      title: c.title,
+      rule: c.rule,
+      yourAnswer: yours,
+      samples: sampleAnswers(c.compiled.canonicals, yours, `${run.date}|${r}`),
+      totalAnswers: c.compiled.canonicals.length,
+    });
+  }
+  return out;
+}
+
+export function currentStreak(player: PlayerRecord | null, today: string, yesterday: string): number {
+  if (!player || !player.lastPlayedDate) return 0;
+  return player.lastPlayedDate === today || player.lastPlayedDate === yesterday ? player.streak : 0;
+}
+
+export function toRunView(
+  run: RunRecord,
+  ladder: CompiledLadder,
+  now: number,
+  extras: { rank: RunResult["rank"]; streak: RunResult["streak"] },
+): RunView {
+  const active = run.status === "active";
+  const category = ladder.categories[run.currentRound - 1]!;
+  return {
+    date: run.date,
+    puzzle: puzzleNumber(run.date),
+    status: run.status,
+    score: run.score,
+    rounds: run.rounds.map((r) => ({
+      round: r.round,
+      answer: r.answer,
+      elapsedMs: r.elapsedMs,
+      points: r.points,
+      band: speedBand(r.elapsedMs),
+    })),
+    current: active
+      ? {
+          round: run.currentRound,
+          title: category.title,
+          rule: category.rule,
+          startsAt: run.roundStartedAt,
+          deadline: run.roundStartedAt + FUSE_MS,
+        }
+      : null,
+    pending: active && run.pending ? { suggestion: run.pending.canonical } : null,
+    attemptsLeft: Math.max(0, MAX_ATTEMPTS_PER_ROUND - run.attempts),
+    serverNow: now,
+    result: active
+      ? null
+      : {
+          reachedRound: reachedRound(run),
+          perfect: run.status === "perfect",
+          score: run.score,
+          reveal: buildReveal(run, ladder),
+          shareCode: run.shareCode,
+          rank: extras.rank,
+          streak: extras.streak,
+        },
+  };
+}
