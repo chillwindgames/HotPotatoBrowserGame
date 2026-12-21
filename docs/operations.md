@@ -20,17 +20,17 @@ Alert issues are public, like the repository. They hold only check names, never 
 UptimeRobot's free plan checks every 5 minutes and allows any use. It only requests a public address, so it receives no player data and is not a processor.
 
 1. Create an account at <https://uptimerobot.com> with two-factor authentication.
-2. Add an HTTP(S) monitor for `https://hot-potato-pearl.vercel.app/api/health`, every 5 minutes, with email alerts.
+2. Add an HTTP(S) monitor for `https://spudfuse.io/api/health`, every 5 minutes, with email alerts.
 
 Point it only at `/api/health`, never at `/api/health/full`. The full check reads the database. Every 5 minutes, that would keep Neon awake all month (about 180 compute-hours, over the free plan's 100) and the game would be suspended.
 
 ### Checking by hand
 
 ```sh
-npm run check:site -- https://hot-potato-pearl.vercel.app --full
+npm run check:site -- https://spudfuse.io --full
 ```
 
-Or run the **Monitor** workflow from the Actions tab, which always does the full check. When the game moves to its own domain, set the repository variable `SITE_URL` to the new address and update the outside monitor.
+Or run the **Monitor** workflow from the Actions tab, which always does the full check. The address it checks is set in `.github/workflows/monitor.yml`; the repository variable `SITE_URL` overrides it.
 
 ## What an alert means
 

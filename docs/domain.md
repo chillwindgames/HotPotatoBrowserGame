@@ -1,8 +1,8 @@
 # Domain, DNS and Cloudflare
 
-How the game moves from `hot-potato-pearl.vercel.app` to `spudfuse.io`, under its new name, Spudfuse. Checked against the providers' documentation on 21 December 2026.
+How the game moved from `hot-potato-pearl.vercel.app` to `spudfuse.io`, under its new name, Spudfuse. Checked against the providers' documentation on 21 December 2026.
 
-Status: **in progress**. Lauri chose `spudfuse.io` and the new name on 21 December 2026. The domain is added to Vercel (step 2) and its DNS records are in Cloudflare with the proxy off (steps 1 and 3). The .io registry still has to point the domain to Cloudflare before it works. `SITE_URL` is set to the old address until step 4, which keeps link previews and the redirect as they are.
+Status: **moved** on 21 December 2026, on Lauri's word. `spudfuse.io` is the game's address, and pages on the old address redirect to it. The steps stay here as the record, and for undoing it.
 
 ## Recommendation
 
@@ -77,10 +77,10 @@ Add no AAAA record: Vercel does not support IPv6. Privacy and security email sta
 4. Check that link previews and `security.txt` show the new address.
 5. Check that `https://hot-potato-pearl.vercel.app/?stay=1` still opens the game, then add that link to the "Your rights" part of the privacy page for players who started before the move.
 6. The next day, check in Vercel's logs that the daily job ran.
-7. If the **Monitor** workflow is in use, set the GitHub repository variable `SITE_URL` to the new address, so it checks the right site. If an outside uptime monitor is set up (docs/operations.md), change its address too.
+7. Change the address in `.github/workflows/monitor.yml` (or set the GitHub repository variable `SITE_URL`), so the **Monitor** workflow checks the right site. It treats a redirect as a failure. If an outside uptime monitor is set up (docs/operations.md), change its address too.
 8. Update the address in this file, [`launch.md`](launch.md) and the repository's website field.
 
-**To undo:** set `SITE_URL` back to `https://hot-potato-pearl.vercel.app` and redeploy. The redirect is temporary (307) so that browsers do not remember it. After a month without problems it can become permanent (308) in `src/server/old-address.ts`.
+**To undo:** set `SITE_URL` back to `https://hot-potato-pearl.vercel.app` and redeploy, then set the GitHub repository variable `SITE_URL` to the same address for the Monitor workflow. The redirect is temporary (307) so that browsers do not remember it. After a month without problems it can become permanent (308) in `src/server/old-address.ts`.
 
 Keep the `vercel.app` address in the project for good, so that old links keep working.
 
