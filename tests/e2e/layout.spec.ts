@@ -121,8 +121,13 @@ test("with an iPhone keyboard open, the category and the answer box stay in the 
   await startRun(page);
   await waitForRound(page, 1);
 
-  const keyboard = (h: number, top: number) =>
-    page.evaluate(([h, top]) => (window as unknown as { keyboard: (h: number, top: number) => void }).keyboard(h!, top!), [h, top]);
+  const keyboard = async (h: number, top: number) => {
+    await page.evaluate(([h, top]) => (window as unknown as { keyboard: (h: number, top: number) => void }).keyboard(h!, top!), [h, top]);
+    // The layout follows on the next animation frame: wait for it before measuring.
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--vis-h")))
+      .toBe(`${h}px`);
+  };
   const expectInBand = async (top: number, height: number, selectors: string[]) => {
     for (const sel of selectors) {
       const box = (await page.locator(sel).first().boundingBox())!;
@@ -145,7 +150,7 @@ test("with an iPhone keyboard open, the category and the answer box stay in the 
   await expect(page.getByRole("button", { name: "Yes, that!" })).toBeVisible();
   await expectInBand(300, 430, ["h1.category", ".feedback", ".near-actions", "#answer"]);
 
-  // Keyboard closed: back to the normal layout.
+  // Keyboard closed: back to the normal layout (the whole 844px is visible again).
   await keyboard(844, 0);
   await expect(page.locator("html")).not.toHaveClass(/keyboard-open/);
   await expect(page.locator("h1.category")).toBeInViewport();
