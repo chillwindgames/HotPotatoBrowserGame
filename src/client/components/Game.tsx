@@ -2,13 +2,19 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { AnswerResponse, RunView } from "../../shared/api-types.ts";
 import { FUSE_MS, FUSE_TIERS, ROUNDS } from "../../shared/rules.ts";
 import { api, ApiFailure, serverNow } from "../api.ts";
-import { sfx, startSizzle, stopSizzle, vibrate } from "../sound.ts";
+import explosion from "../art/explosion.webp";
+import { restAudio, sfx, startSizzle, stopSizzle, vibrate } from "../sound.ts";
 import { t } from "../strings.ts";
 import { Fuse } from "./Fuse.tsx";
 import { moodFor, Potato, type Mood } from "./Potato.tsx";
 import { ScoreCounter } from "./ScoreCounter.tsx";
 
 type Feedback = { kind: "wrong" | "correct" | "near" | "error"; text: string; key: number } | null;
+
+const GAME_MOODS: readonly Mood[] = ["calm", "nervous", "panicked"];
+/** The sunglasses drawing is only needed at the very end, so it loads from this round on. */
+const COOLED_FROM_ROUND = 8;
+const LATE_MOODS: readonly Mood[] = [...GAME_MOODS, "cooled"];
 
 /** How hot the kitchen is: 0 at round 1, 1 at round 10. */
 export function heatFor(round: number): number {
@@ -104,7 +110,14 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
     return () => clearInterval(id);
   }, [run]);
 
-  useEffect(() => () => stopSizzle(), []);
+  useEffect(() => {
+    // Fetch the explosion now, so it appears the moment the fuse runs out.
+    new Image().src = explosion;
+    return () => {
+      stopSizzle();
+      restAudio();
+    };
+  }, []);
 
   function apply(res: AnswerResponse) {
     setRun(res.run);
@@ -270,11 +283,12 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
         </div>
         <div class="potato-wrap">
           {phase === "boom" ? (
-            <img class="explosion" src="/art/explosion.webp" alt="The potato explodes into mashed potato" width={320} height={320} />
+            <img class="explosion" src={explosion} alt="The potato explodes into mashed potato" width={320} height={320} />
           ) : (
             <Potato
               key={phase === "toss" ? `toss-${round}` : `potato-${round}`}
               mood={phase === "toss" ? "calm" : mood}
+              moods={round >= COOLED_FROM_ROUND ? LATE_MOODS : GAME_MOODS}
               className={phase === "toss" ? "toss" : "drop-in"}
             />
           )}

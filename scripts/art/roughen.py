@@ -1,6 +1,6 @@
 # Roughens the Canva-made art into a flatter, hand-inked look (README section 7).
 # Usage: python3 scripts/art/roughen.py <original.webp> <out.webp>  (needs Pillow and numpy)
-# The unprocessed originals are in git history (public/art before the "rougher art" commit).
+# The unprocessed originals are in git history (then in public/art, before the "rougher art" commit).
 import sys
 from PIL import Image, ImageFilter, ImageOps, ImageChops
 import numpy as np

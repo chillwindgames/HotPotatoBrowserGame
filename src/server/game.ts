@@ -38,7 +38,13 @@ export interface RunRecord {
   rounds: StoredRound[];
   pending: { round: number; canonical: string } | null;
   attempts: number;
-  lastRequest: { id: string; response: string } | null;
+  /**
+   * The last answer or confirmation, so a retried request gets the same outcome
+   * without counting twice. Only the outcome is kept; the rest of the response
+   * is rebuilt from the run. (Rows written before 22 December 2026 have a whole
+   * `response` instead of an `outcome`.)
+   */
+  lastRequest: { id: string; outcome: Outcome } | { id: string; response: string } | null;
   shareCode: string;
   flagged: boolean;
   createdAt: number;

@@ -1,12 +1,16 @@
 import type { JSX } from "preact";
+import calm from "../art/calm.webp";
+import cooled from "../art/cooled.webp";
+import nervous from "../art/nervous.webp";
+import panicked from "../art/panicked.webp";
 
 export type Mood = "calm" | "nervous" | "panicked" | "cooled";
 
 const ART: Record<Mood, string> = {
-  calm: "/art/calm.webp",
-  nervous: "/art/nervous.webp",
-  panicked: "/art/panicked.webp",
-  cooled: "/art/cooled.webp",
+  calm,
+  nervous,
+  panicked,
+  cooled,
 };
 
 const ALT: Record<Mood, string> = {
@@ -23,11 +27,15 @@ export function moodFor(round: number, fuseLeft: number): Mood {
   return "calm";
 }
 
-export function Potato(props: { mood: Mood; className?: string; size?: number }): JSX.Element {
+/**
+ * `moods` lists the drawings to keep loaded, so the face can change without a
+ * gap. Leave it out where the mood never changes: only that drawing downloads.
+ */
+export function Potato(props: { mood: Mood; moods?: readonly Mood[]; className?: string; size?: number }): JSX.Element {
   const size = props.size ?? 220;
   return (
     <div class={`potato ${props.className ?? ""}`} data-mood={props.mood}>
-      {(["calm", "nervous", "panicked", "cooled"] as Mood[]).map((m) => (
+      {(props.moods ?? [props.mood]).map((m) => (
         <img
           key={m}
           src={ART[m]}

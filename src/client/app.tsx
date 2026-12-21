@@ -98,11 +98,10 @@ export function App() {
         </button>
       </nav>
 
-      {screen === "loading" && <div class="loading" aria-busy="true" />}
-      {screen === "home" && state && (
+      {/* While loading, Home shows the same title and potato as index.html, so nothing flickers. */}
+      {(screen === "loading" || (screen === "home" && state)) && (
         <Home
-          puzzle={state.puzzle}
-          date={state.date}
+          today={screen === "home" ? state : null}
           stats={stats}
           challenge={challenge}
           busy={busy}
@@ -130,7 +129,7 @@ export function App() {
         />
       )}
 
-      {screen !== "game" && (
+      {screen !== "game" && screen !== "loading" && (
         <footer class="footer">
           <a href="/privacy">{t.footerPrivacy}</a>
           <button class="link" onClick={() => setSettingsOpen(true)}>

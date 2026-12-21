@@ -48,6 +48,62 @@ test("no ladder content ships in the built site", () => {
   }
 });
 
+test("the home page downloads only the drawing it shows", async ({ browser }, info) => {
+  // No service worker here: it fetches the rest in the background after the page has loaded.
+  const context = await browser.newContext({ ...info.project.use, serviceWorkers: "block" });
+  const page = await context.newPage();
+  await freshPlayer(page);
+  const art: string[] = [];
+  page.on("request", (r) => {
+    const name = /\/assets\/([a-z]+)-[^/]*\.webp$/.exec(r.url())?.[1];
+    if (name) art.push(name);
+  });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Light the fuse" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect([...new Set(art)].sort()).toEqual(["calm", "grain"]);
+  await context.close();
+});
+
+test("the title and potato stay on screen while the app starts", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/api/run/state", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/");
+  await expect(page.locator(".topbar")).toBeVisible();
+  const potato = page.locator(".potato img.on");
+  await expect(potato).toBeVisible();
+  const before = (await page.locator(".logo").boundingBox())!;
+  await potato.evaluate((el) => el.setAttribute("data-same", "yes"));
+  release();
+  await expect(page.getByRole("button", { name: "Light the fuse" })).toBeVisible();
+  await expect(potato).toHaveAttribute("data-same", "yes");
+  expect((await page.locator(".logo").boundingBox())!.y).toBeCloseTo(before.y, 0);
+});
+
+test("after one visit the app opens offline, and no API response is ever stored", async ({ page, context }) => {
+  await page.goto("/?c=abcdefgh");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect
+    .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state ?? null))
+    .toBe("activated");
+  const stored = await page.evaluate(async () => {
+    const urls: string[] = [];
+    for (const name of await caches.keys()) for (const r of await (await caches.open(name)).keys()) urls.push(r.url);
+    return urls.map((u) => new URL(u).pathname + new URL(u).search);
+  });
+  expect(stored).toContain("/");
+  expect(stored.some((u) => /^\/assets\/main-.*\.js$/.test(u))).toBe(true);
+  expect(stored.filter((u) => u.startsWith("/api") || u.includes("?"))).toEqual([]);
+  await context.setOffline(true);
+  await page.goto("/?c=abcdefgh");
+  await expect(page.locator(".home .banner.error")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".topbar")).toBeVisible();
+});
+
 test("the privacy page explains the data and the rights", async ({ page }) => {
   const check = watchErrors(page);
   await page.goto("/privacy");
