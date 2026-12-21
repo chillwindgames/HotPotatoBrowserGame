@@ -432,6 +432,12 @@ Load tests check that the game behaves correctly under a spike, not only that it
 
 **When to run them:** before the public launch, before any feature that adds API routes or database queries, and after changes to answer checking. Results are summarised in the pull request that triggered them.
 
+### 13.3 Domain and DNS
+
+The game runs on Vercel's `hot-potato-pearl.vercel.app` until a domain is bought. The plan is a domain at Cloudflare Registrar with Cloudflare DNS and DNSSEC, and Cloudflare's proxy switched **off**, so players connect straight to Vercel. The proxy would hide players' IP addresses from the rate limits, decrypt all traffic at one more company, and is advised against by Vercel.
+
+*As built:* setting `SITE_URL` to the custom domain makes the build redirect pages on the old address to the new one (`src/server/old-address.ts`). The API and files on the old address are never redirected, so runs in progress and the daily job keep working. The reasons, the DNS records, the steps and what players will notice are in [`docs/domain.md`](docs/domain.md).
+
 ## 14. Content pipeline
 
 1. AI drafts ladders: 10 categories per day, each with a title, an edge-case rule, a complete answer list with aliases, and a difficulty rating.
@@ -451,7 +457,7 @@ At launch everything runs on free tiers:
 | Vercel | Hobby (free) | Before any commercial use (ads, merch, payments), since Hobby is for non-commercial projects, or when daily players approach about 1,000, because a Hobby quota overrun pauses the site (section 13.1). Pro is $20 per month. |
 | Neon Postgres | Free during development | Move to Launch (pay per use) before the public launch, so the database is never suspended mid-month. See section 13.1. |
 | Upstash Redis | Free | Turn on pay-as-you-go before the public launch. It costs nothing until the 500,000 free commands per month are used. |
-| Domain | About €10 to €15 per year | — |
+| Domain | About $10 to $15 per year, not bought yet | See section 13.3. |
 | Proton Mail | Free | — |
 
 Costs are kept down by serving the app statically from the CDN, caching stats and leaderboards for short periods, and keeping the day's answer sets in memory instead of querying the database for every check.

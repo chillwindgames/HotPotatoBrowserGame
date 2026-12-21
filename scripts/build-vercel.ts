@@ -9,6 +9,7 @@ import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "vite";
 import { ASSET_CACHE, PAGE_CACHE, SECURITY_HEADERS } from "../src/server/headers.ts";
+import { oldAddressRedirect } from "../src/server/old-address.ts";
 
 const root = join(import.meta.dirname, "..");
 const out = join(root, ".vercel", "output");
@@ -64,6 +65,7 @@ writeFileSync(
 const config = {
   version: 3,
   routes: [
+    ...oldAddressRedirect(process.env.SITE_URL),
     { src: "^/assets/(.*)$", headers: { "Cache-Control": ASSET_CACHE }, continue: true },
     { src: "^/sw\\.js$", headers: { "Cache-Control": "no-cache" }, continue: true },
     { src: "^/(?!api/)(.*)$", headers: { "Cache-Control": PAGE_CACHE }, continue: true },
