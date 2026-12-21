@@ -31,7 +31,7 @@ test("a perfect day: all 10 rounds, the result, the share text and the leaderboa
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".board-list")).toContainText("Spud Tester");
 
-  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
   check();
 });
@@ -51,6 +51,11 @@ test("wrong answers bounce off and a near miss can be confirmed", async ({ page 
 });
 
 test("a near miss can be rejected, and Enter confirms it", async ({ page }) => {
+  // A slow network: the player types the next guess while the "No" is still on its way.
+  await page.route("**/api/run/confirm", async (route) => {
+    await new Promise((r) => setTimeout(r, 1000));
+    await route.continue();
+  });
   await startRun(page);
   await waitForRound(page, 1);
   await typeAnswer(page, "Plimet");
@@ -135,6 +140,39 @@ test("calm motion and sound settings are remembered", async ({ page }) => {
   await page.reload();
   await expect(page.locator("html")).toHaveClass(/calm-motion/);
 });
+
+test("the game is dark by default and the light theme is remembered", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.+/);
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#16100c");
+  const darkBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(darkBg).toBe("rgb(22, 16, 12)");
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByLabel("Light theme").check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#fff4e0");
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("dialog", { name: "Settings" }).getByLabel("Light theme").uncheck();
+  await page.reload();
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.+/);
+});
+
+for (const theme of ["dark", "light"] as const) {
+  test(`a live round has no automatically detectable accessibility issues (${theme} theme)`, async ({ page }) => {
+    if (theme === "light") await page.addInitScript(() => localStorage.setItem("hp_theme", "light"));
+    await startRun(page);
+    await waitForRound(page, 1);
+    const live = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+    expect(live.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+  });
+}
 
 test("a challenge link shows who to beat", async ({ page, browser }) => {
   test.setTimeout(90_000);

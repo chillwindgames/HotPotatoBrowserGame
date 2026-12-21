@@ -246,6 +246,20 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         expect(JSON.stringify(res.body)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/);
       });
 
+      it("hides a stored name that the current filter refuses", async () => {
+        const a = api.client("198.51.100.1");
+        await a.start();
+        await play(api, a, 1);
+        await explode(api, a);
+        // A name saved before a word was added to the filter (written straight to the store).
+        const playerId = a.cookie!.split("=")[1]!;
+        await api.store.setDisplayName(playerId, "Fuuuck", DATE);
+        expect((await a.get("/api/leaderboard")).body.entries[0].name).toBe("Anonymous potato");
+        expect((await a.get("/api/run/state")).body.displayName).toBeNull();
+        const code = (await a.get("/api/run/state")).body.run.result.shareCode;
+        expect((await a.get(`/api/challenge/${code}`)).body.name).toBe("A friend");
+      });
+
       it("keeps flagged runs off the leaderboard", async () => {
         const a = api.client();
         await a.start();
@@ -281,43 +295,14 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
       });
     });
 
-    describe("leagues", () => {
-      it("creates, joins, ranks and leaves a league", async () => {
-        const a = api.client("198.51.100.1");
-        const b = api.client("198.51.100.2");
-        const outsider = api.client("198.51.100.3");
-        await a.start();
-        await b.start();
-        await outsider.start();
-        const created = await a.post("/api/league", { name: "Office Spuds" });
-        expect(created.status).toBe(201);
-        const code = created.body.league.code;
-        expect(code).toMatch(/^[a-z0-9]{8}$/);
-        const joined = await b.post("/api/league/join", { code: code.toUpperCase() });
-        expect(joined.body.league).toEqual({ code, name: "Office Spuds", members: 2 });
-        expect((await b.post("/api/league/join", { code })).body.league.members).toBe(2);
-
-        // Everyone's round 1 fuse lit at the same moment; a answers, b and the outsider explode.
-        await play(api, a, 1);
-        await explode(api, a);
-
-        const board = await b.get(`/api/league/${code}`);
-        expect(board.status).toBe(200);
-        expect(board.headers.get("cache-control")).toBe("no-store");
-        expect(board.body.entries.map((e: { score: number }) => e.score)).toEqual([roundPoints(1, 2000), 0]);
-        expect((await outsider.get(`/api/league/${code}`)).status).toBe(404);
-
-        expect((await a.get("/api/leagues")).body.leagues).toEqual([{ code, name: "Office Spuds", members: 2 }]);
-        expect((await b.post("/api/league/leave", { code })).body.left).toBe(true);
-        expect((await b.get(`/api/league/${code}`)).status).toBe(404);
-      });
-
-      it("validates league names and codes", async () => {
+    describe("friend leagues (removed for now)", () => {
+      it("has no league routes", async () => {
         const a = api.client();
         await a.start();
-        expect((await a.post("/api/league", { name: "<b>x</b>" })).status).toBe(400);
-        expect((await a.post("/api/league/join", { code: "nope" })).status).toBe(404);
-        expect((await api.client().post("/api/league", { name: "No Player" })).status).toBe(409);
+        expect((await a.post("/api/league", { name: "Office Spuds" })).status).toBe(404);
+        expect((await a.post("/api/league/join", { code: "abcdefgh" })).status).toBe(404);
+        expect((await a.get("/api/leagues")).status).toBe(404);
+        expect((await a.get("/api/league/abcdefgh")).status).toBe(404);
       });
     });
 
@@ -333,7 +318,7 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         expect(res.body.data.player).toMatchObject({ displayName: "Spudnik", streak: 1 });
         expect(res.body.data.runs).toHaveLength(1);
         expect(res.body.data.runs[0].rounds[0].answer).toBe("Zorbleberry");
-        expect(res.body.data.leagues).toEqual([]);
+        expect(Object.keys(res.body.data).sort()).toEqual(["player", "runs"]);
       });
 
       it("returns no data for a visitor with no cookie", async () => {
@@ -341,20 +326,17 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         expect(res.body.data).toBeNull();
       });
 
-      it("deletes the player, their runs and memberships, and clears the cookie", async () => {
+      it("deletes the player and their runs, and clears the cookie", async () => {
         const a = api.client("198.51.100.1");
         const b = api.client("198.51.100.2");
         await a.start();
         await b.start();
-        const code = (await b.post("/api/league", { name: "Gone Soon" })).body.league.code;
-        await a.post("/api/league/join", { code });
         await play(api, a, 1);
         await explode(api, a);
         const del = await a.call("DELETE", "/api/me");
         expect(del.body.deleted).toBe(true);
         expect(del.headers.get("set-cookie")).toMatch(/Max-Age=0/);
         expect(a.cookie).toBeNull();
-        expect((await b.get(`/api/league/${code}`)).body.league.members).toBe(1);
         // Only b's run (which exploded on round 1) is left anywhere.
         expect((await b.get("/api/leaderboard")).body.entries).toEqual([
           { rank: 1, name: "Anonymous potato", score: 0, round: 1, perfect: false },
@@ -366,6 +348,10 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         const a = api.client();
         await a.start();
         expect((await a.post("/api/me/name", { name: "x" })).status).toBe(400);
+        const rude = await a.post("/api/me/name", { name: "F.u.c.k Off" });
+        expect(rude.status).toBe(400);
+        expect(rude.body.message).toBe("Please pick a different name.");
+        expect((await a.post("/api/me/name", { name: "Spud 0401234567" })).status).toBe(400);
         expect((await a.post("/api/me/name", { name: null })).body.displayName).toBeNull();
       });
     });

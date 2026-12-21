@@ -3,7 +3,7 @@
  * tests can use the in-memory store below. Each method is at most one or two
  * database round trips, to keep within the free-tier budget.
  */
-import type { LeaderboardEntry, LeagueSummary, StatsResponse } from "../shared/api-types.ts";
+import type { LeaderboardEntry, StatsResponse } from "../shared/api-types.ts";
 import { addDays } from "../shared/dates.ts";
 import { FUSE_MS, NETWORK_GRACE_MS, ROUNDS } from "../shared/rules.ts";
 import type { Ladder } from "./content.ts";
@@ -14,7 +14,6 @@ export type LadderStatus = "draft" | "approved" | "published";
 export interface PlayerExport {
   player: Record<string, unknown>;
   runs: Record<string, unknown>[];
-  leagues: LeagueSummary[];
 }
 
 export interface Store {
@@ -36,7 +35,7 @@ export interface Store {
   /** Rank of `score` among other finished, unflagged runs that day (the run itself excluded). */
   rank(date: string, score: number, now: number, excludeRunId: string): Promise<{ rank: number; total: number }>;
   stats(date: string, now: number): Promise<Omit<StatsResponse, "puzzle" | "killer">>;
-  leaderboard(date: string, limit: number, now: number, playerIds?: readonly string[]): Promise<LeaderboardEntry[]>;
+  leaderboard(date: string, limit: number, now: number): Promise<LeaderboardEntry[]>;
   challenge(shareCode: string): Promise<{ run: RunRecord; displayName: string | null } | null>;
 
   setDisplayName(playerId: string, name: string | null, today: string): Promise<void>;
@@ -44,19 +43,9 @@ export interface Store {
   deletePlayer(playerId: string): Promise<boolean>;
   /** Deletes players not seen since before `cutoffDate`. Returns how many. */
   purgeInactive(cutoffDate: string): Promise<number>;
-
-  createLeague(playerId: string, name: string, code: string, today: string): Promise<LeagueSummary>;
-  joinLeague(playerId: string, code: string, today: string): Promise<LeagueSummary | null>;
-  leaveLeague(playerId: string, code: string): Promise<boolean>;
-  listLeagues(playerId: string): Promise<LeagueSummary[]>;
-  /** League members' ids, or null if the league does not exist or the player is not in it. */
-  leagueMembers(code: string, playerId: string): Promise<{ league: LeagueSummary; memberIds: string[] } | null>;
-  leaguesOwnedCount(playerId: string): Promise<number>;
 }
 
-export const MAX_LEAGUE_MEMBERS = 200;
 export const ANONYMOUS_NAME = "Anonymous potato";
-export const MAX_LEAGUES_PER_PLAYER = 20;
 
 /** A finished run, or an active one whose fuse has long burned out (abandoned tab). */
 export function isFinished(run: RunRecord, now: number): boolean {
@@ -78,7 +67,6 @@ export class MemoryStore implements Store {
   ladders = new Map<string, { ladder: Ladder; status: LadderStatus }>();
   players = new Map<string, PlayerRecord>();
   runs = new Map<string, RunRecord>(); // key: playerId|date
-  leagues = new Map<string, { id: string; name: string; code: string; ownerId: string | null; members: Set<string> }>();
 
   /** Development fallback: serve this ladder for any date with no ladder of its own. */
   private readonly fallbackLadder: Ladder | null;
@@ -171,10 +159,9 @@ export class MemoryStore implements Store {
     return { date, players: all.length, finished: finished.length, reached, exploded, perfect };
   }
 
-  async leaderboard(date: string, limit: number, now: number, playerIds?: readonly string[]) {
-    const ids = playerIds ? new Set(playerIds) : null;
+  async leaderboard(date: string, limit: number, now: number) {
     const runs = this.finishedRuns(date, now)
-      .filter((r) => !r.flagged && (!ids || ids.has(r.playerId)))
+      .filter((r) => !r.flagged)
       .sort((a, b) => b.score - a.score || (a.finishedAt ?? 0) - (b.finishedAt ?? 0));
     return runs.slice(0, limit).map((r) => ({
       rank: runs.filter((x) => x.score > r.score).length + 1,
@@ -235,17 +222,12 @@ export class MemoryStore implements Store {
           finishedAt: r.finishedAt === null ? null : new Date(r.finishedAt).toISOString(),
           flagged: r.flagged,
         })),
-      leagues: await this.listLeagues(playerId),
     };
   }
 
   async deletePlayer(playerId: string) {
     const existed = this.players.delete(playerId);
     for (const [k, r] of this.runs) if (r.playerId === playerId) this.runs.delete(k);
-    for (const l of this.leagues.values()) {
-      l.members.delete(playerId);
-      if (l.ownerId === playerId) l.ownerId = null;
-    }
     return existed;
   }
 
@@ -260,45 +242,4 @@ export class MemoryStore implements Store {
     return n;
   }
 
-  private summary(l: { name: string; code: string; members: Set<string> }): LeagueSummary {
-    return { code: l.code, name: l.name, members: l.members.size };
-  }
-
-  async createLeague(playerId: string, name: string, code: string, today: string) {
-    this.ensurePlayer(playerId, today);
-    const league = { id: crypto.randomUUID(), name, code, ownerId: playerId, members: new Set([playerId]) };
-    this.leagues.set(code, league);
-    return this.summary(league);
-  }
-
-  async joinLeague(playerId: string, code: string, today: string) {
-    const l = this.leagues.get(code);
-    if (!l) return null;
-    if (!l.members.has(playerId) && l.members.size >= MAX_LEAGUE_MEMBERS) return null;
-    this.ensurePlayer(playerId, today);
-    l.members.add(playerId);
-    return this.summary(l);
-  }
-
-  async leaveLeague(playerId: string, code: string) {
-    const l = this.leagues.get(code);
-    if (!l) return false;
-    const removed = l.members.delete(playerId);
-    if (l.members.size === 0) this.leagues.delete(code);
-    return removed;
-  }
-
-  async listLeagues(playerId: string) {
-    return [...this.leagues.values()].filter((l) => l.members.has(playerId)).map((l) => this.summary(l));
-  }
-
-  async leagueMembers(code: string, playerId: string) {
-    const l = this.leagues.get(code);
-    if (!l || !l.members.has(playerId)) return null;
-    return { league: this.summary(l), memberIds: [...l.members] };
-  }
-
-  async leaguesOwnedCount(playerId: string) {
-    return [...this.leagues.values()].filter((l) => l.ownerId === playerId).length;
-  }
 }

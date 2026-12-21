@@ -99,16 +99,6 @@ export interface LeaderboardResponse {
   entries: LeaderboardEntry[];
 }
 
-export interface LeagueSummary {
-  code: string;
-  name: string;
-  members: number;
-}
-
-export interface LeagueBoardResponse extends LeaderboardResponse {
-  league: LeagueSummary;
-}
-
 export interface ChallengeResponse {
   date: string;
   puzzle: number;

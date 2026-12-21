@@ -20,8 +20,16 @@ that touches answers, player data or the API.
 4. **No secrets in the repository.** Configuration goes in environment variables, listed
    without values in `.env.example`. Personal contact details are filled in at build time.
 5. **Keep it light.** Initial JavaScript must stay under 70 kB gzipped. Think twice before
-   adding a dependency.
-6. **Own style.** Hot Potato has its own theme and wording. Do not copy other games'
+   adding a dependency. Performance comes before graphics: no endless animations, SVG
+   filters or per-frame work during a round. `tests/e2e/performance.spec.ts` sets the CPU
+   budget.
+6. **Safety first.** Security and player safety come before features. Anything players can
+   type that others see (today, only display names) goes through `src/server/names.ts`;
+   add a test for each word or trick you block, and for an innocent word it must still allow.
+7. **Accessible in both themes.** The game is dark by default with a light theme. New
+   colours go in the theme tokens at the top of `src/client/styles.css` and must meet
+   WCAG 2.2 AA in both themes; the axe checks in the browser tests run in both.
+8. **Own style.** Hot Potato has its own theme and wording. Do not copy other games'
    names, art, wording or scoring tiers.
 
 ## Workflow

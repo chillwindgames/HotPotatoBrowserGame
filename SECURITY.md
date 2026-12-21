@@ -45,7 +45,11 @@ Only the version deployed from the `main` branch is supported.
 ## How the project protects itself
 
 The design is in [README section 12](README.md#12-security). In short: strict
-Content Security Policy with no inline code, `__Host-` HttpOnly cookies, origin
-checks on every state-changing request, schema validation and size limits on all
-input, parameterised SQL, server-side timing and scoring, rate limits, no secrets
-in the repository, Dependabot, `npm audit` and CodeQL on every pull request.
+Content Security Policy with no inline code and Trusted Types, cross-origin
+isolation headers, `__Host-` HttpOnly cookies, Origin and `Sec-Fetch-Site` checks on
+every state-changing request, schema validation and size limits on all input,
+parameterised SQL, server-side timing and scoring, rate limits that never switch off
+(they fall back to in-memory counters if Redis is down), a production build that
+refuses to start with missing or short secrets, a filtered display-name system,
+redacted error logs, no secrets in the repository, and Dependabot, `npm audit` and
+CodeQL on every pull request.
