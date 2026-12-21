@@ -4,7 +4,7 @@
 @import "@fontsource/permanent-marker/latin-400.css";
 
 /* ------------------------------------------------------------------
-   Hot Potato: a warm, hand-inked kitchen.
+   Spudfuse: a warm, hand-inked kitchen.
    Ink: deep brown. Paper: cream. Accents: potato gold, fuse orange.
    ------------------------------------------------------------------ */
 :root {
@@ -340,12 +340,12 @@ input:not([type]) {
   paint-order: stroke fill;
   text-shadow: 4px 5px 0 var(--shade);
 }
-.logo-hot {
-  color: var(--fuse);
+.logo-spud {
   display: inline-block;
   transform: rotate(-4deg);
 }
-.logo-potato {
+.logo-fuse {
+  color: var(--fuse);
   display: inline-block;
   transform: rotate(2deg);
 }

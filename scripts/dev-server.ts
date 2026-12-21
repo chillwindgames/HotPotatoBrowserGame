@@ -75,7 +75,7 @@ if (useDist) {
       if (req.url?.startsWith("/api/") || req.url === "/api") void api(req, res);
       else serveDist(req, res);
     })
-    .listen(port, () => console.log(`Hot Potato (production build) on ${origin}`));
+    .listen(port, () => console.log(`Spudfuse (production build) on ${origin}`));
 } else {
   const { createServer } = await import("vite");
   const vite = await createServer({ root, server: { middlewareMode: true }, appType: "mpa" });
@@ -88,5 +88,5 @@ if (useDist) {
         res.end("Not found");
       });
     })
-    .listen(port, () => console.log(`Hot Potato (dev) on ${origin}`));
+    .listen(port, () => console.log(`Spudfuse (dev) on ${origin}`));
 }

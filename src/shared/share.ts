@@ -17,7 +17,7 @@ export function shareText(run: RunView, origin: string): string {
   const headline = result.perfect ? `Perfect day! All ${ROUNDS} rounds` : `Round ${result.reachedRound}`;
   const speed = run.rounds.map((r) => BAND_EMOJI[r.band]).join("");
   const lines = [
-    `Hot Potato #${run.puzzle}`,
+    `Spudfuse #${run.puzzle}`,
     `${potatoes}${ending} ${headline}`,
     `${speed}${speed ? " " : ""}${formatPoints(result.score)} pts`,
     `Beat me: ${origin}/?c=${result.shareCode}`,

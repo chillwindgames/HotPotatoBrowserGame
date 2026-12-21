@@ -1,6 +1,6 @@
 # Security policy
 
-Hot Potato is a small open-source game, but it takes security seriously: it stores
+Spudfuse is a small open-source game, but it takes security seriously: it stores
 player runs, keeps the day's answers secret, and is subject to the GDPR.
 
 ## Reporting a vulnerability

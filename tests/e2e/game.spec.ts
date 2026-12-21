@@ -12,7 +12,7 @@ test("a perfect day: all 10 rounds, the result, the share text and the leaderboa
 
   await expect(page.locator("h1.result-title")).toHaveText("You cooled the potato!", { timeout: 10_000 });
   const share = await page.locator(".share-preview").innerText();
-  expect(share).toMatch(/^Hot Potato #\d+/);
+  expect(share).toMatch(/^Spudfuse #\d+/);
   expect(share).toContain("Perfect day!");
   expect(share).toMatch(/Beat me: http:\/\/localhost:\d+\/\?c=[A-Za-z0-9]+/);
   // The share text never contains a category or an answer.

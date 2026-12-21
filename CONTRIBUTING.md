@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping with Hot Potato. The technical design is in the [README](README.md);
+Thanks for helping with Spudfuse. The technical design is in the [README](README.md);
 read the sections on secrecy (6), privacy (11) and security (12) before changing anything
 that touches answers, player data or the API.
 
@@ -30,7 +30,7 @@ that touches answers, player data or the API.
 7. **Accessible in both themes.** The game is dark by default with a light theme. New
    colours go in the theme tokens at the top of `src/client/styles.css` and must meet
    WCAG 2.2 AA in both themes; the axe checks in the browser tests run in both.
-8. **Own style.** Hot Potato has its own theme and wording. Do not copy other games'
+8. **Own style.** Spudfuse has its own theme and wording. Do not copy other games'
    names, art, wording or scoring tiers.
 
 ## Workflow

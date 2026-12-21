@@ -19,7 +19,7 @@ describe("share card", () => {
     const text = shareText(view, "https://hotpotato.example");
     expect(text).toBe(
       [
-        "Hot Potato #1",
+        "Spudfuse #1",
         "🥔🥔🥔💥 Round 4",
         `🟢🟡🟠 ${view.score.toLocaleString("en-US")} pts`,
         "Beat me: https://hotpotato.example/?c=abcdefghjk",

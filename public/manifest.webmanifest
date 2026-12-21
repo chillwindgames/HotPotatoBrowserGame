@@ -1,6 +1,6 @@
 {
-  "name": "Hot Potato",
-  "short_name": "Hot Potato",
+  "name": "Spudfuse",
+  "short_name": "Spudfuse",
   "description": "A daily word game against the fuse. 10 categories, one miss and the potato explodes.",
   "start_url": "/",
   "scope": "/",

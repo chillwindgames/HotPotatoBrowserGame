@@ -1,6 +1,6 @@
 /** Every piece of UI text in one place, ready for translation. English at launch. */
 export const t = {
-  appName: "Hot Potato",
+  appName: "Spudfuse",
   tagline: "10 categories. One fuse. Don't let it blow.",
   puzzle: (n: number) => `Potato #${n}`,
   play: "Light the fuse",
@@ -59,7 +59,7 @@ export const t = {
   lightTheme: "Light theme",
   yourData: "Your data",
   yourDataIntro:
-    "Hot Potato stores a random player id in a cookie, your runs and the random name it gave you. Nothing else. You can take it or delete it at any time.",
+    "Spudfuse stores a random player id in a cookie, your runs and the random name it gave you. Nothing else. You can take it or delete it at any time.",
   download: "Download my data",
   deleteData: "Delete my data",
   deleteConfirm: "Really delete everything? This cannot be undone.",

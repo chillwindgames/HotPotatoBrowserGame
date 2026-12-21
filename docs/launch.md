@@ -1,6 +1,6 @@
 # Launch runbook
 
-How Hot Potato goes from preview to a public production site. The steps marked **Lauri** need the owner's accounts; nobody else should hold these credentials. Secret values are entered only in the Vercel and GitHub settings pages, never in a file, an issue, a pull request or a chat.
+How Spudfuse goes from preview to a public production site. The steps marked **Lauri** need the owner's accounts; nobody else should hold these credentials. Secret values are entered only in the Vercel and GitHub settings pages, never in a file, an issue, a pull request or a chat.
 
 Status: live since 21 December 2026 at <https://hot-potato-pearl.vercel.app>. All six steps below are done. The page stays as the record of how production was set up, and as the checklist for rebuilding it.
 
