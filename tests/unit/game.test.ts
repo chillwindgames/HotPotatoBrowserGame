@@ -16,6 +16,7 @@ import {
   BETWEEN_ROUNDS_MS,
   FIRST_ROUND_DELAY_MS,
   FUSE_MS,
+  fuseMs,
   MAX_ATTEMPTS_PER_ROUND,
   NETWORK_GRACE_MS,
   PERFECT_DAY_BONUS,
@@ -162,6 +163,47 @@ describe("a run", () => {
     expect(reportTimeout(run, 1, run.roundStartedAt + FUSE_MS)).toBe(true);
     expect(run.status).toBe("exploded");
     expect(reportTimeout(run, 1, run.roundStartedAt + FUSE_MS)).toBe(false);
+  });
+});
+
+describe("shorter fuses in later rounds", () => {
+  it("tells the browser each round's own deadline", () => {
+    const extras = { rank: null, streak: { current: 1, best: 1, perfectDays: 0 } };
+    for (const [cleared, fuse] of [[3, 12_000], [6, 10_000], [8, 8_000]] as const) {
+      const run = fresh();
+      clear(run, cleared);
+      const view = toRunView(run, ladder, run.roundStartedAt, extras);
+      expect(view.current!.round).toBe(cleared + 1);
+      expect(view.current!.deadline - view.current!.startsAt).toBe(fuse);
+    }
+  });
+
+  it("explodes round 9 when its 8 s fuse is out, not after 15 s", () => {
+    const run = fresh();
+    clear(run, 8);
+    expect(run.currentRound).toBe(9);
+    const start = run.roundStartedAt;
+    expect(settle(run, start + fuseMs(9) + NETWORK_GRACE_MS)).toBe(false);
+    expect(settle(run, start + fuseMs(9) + NETWORK_GRACE_MS + 1)).toBe(true);
+    expect(run.status).toBe("exploded");
+    expect(run.finishedAt).toBe(start + fuseMs(9));
+  });
+
+  it("rejects an answer that arrives after round 7's 10 s fuse and grace", () => {
+    const run = fresh();
+    clear(run, 6);
+    const late = run.roundStartedAt + fuseMs(7) + NETWORK_GRACE_MS + 1;
+    expect(submitAnswer(run, ladder, 7, ANSWERS[6]!, late).outcome).toBe("too_late");
+    expect(run.status).toBe("exploded");
+  });
+
+  it("accepts a timeout report only once round 4's 12 s fuse is out", () => {
+    const run = fresh();
+    clear(run, 3);
+    const start = run.roundStartedAt;
+    expect(reportTimeout(run, 4, start + 11_000)).toBe(false);
+    expect(reportTimeout(run, 4, start + fuseMs(4))).toBe(true);
+    expect(run.finishedAt).toBe(start + fuseMs(4));
   });
 });
 

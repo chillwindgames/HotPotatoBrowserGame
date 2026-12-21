@@ -5,7 +5,7 @@
 import {
   BETWEEN_ROUNDS_MS,
   FIRST_ROUND_DELAY_MS,
-  FUSE_MS,
+  fuseMs,
   MAX_ATTEMPTS_PER_ROUND,
   NETWORK_GRACE_MS,
   PERFECT_DAY_BONUS,
@@ -91,7 +91,12 @@ export function newRun(args: {
 
 /** Latest server time at which an answer for the current round still counts. */
 export function lastAcceptedAt(run: RunRecord): number {
-  return run.roundStartedAt + FUSE_MS + NETWORK_GRACE_MS;
+  return fuseEndsAt(run) + NETWORK_GRACE_MS;
+}
+
+/** Server time at which the current round's fuse burns out. */
+export function fuseEndsAt(run: RunRecord): number {
+  return run.roundStartedAt + fuseMs(run.currentRound);
 }
 
 function explode(run: RunRecord, at: number): void {
@@ -110,7 +115,7 @@ function finish(run: RunRecord): void {
 export function settle(run: RunRecord, now: number): boolean {
   if (run.status !== "active") return false;
   if (now > lastAcceptedAt(run)) {
-    explode(run, run.roundStartedAt + FUSE_MS);
+    explode(run, fuseEndsAt(run));
     return true;
   }
   return false;
@@ -118,7 +123,7 @@ export function settle(run: RunRecord, now: number): boolean {
 
 function clearRound(run: RunRecord, canonical: string, now: number): number {
   const elapsed = Math.max(0, now - run.roundStartedAt);
-  const points = roundPoints(run.currentRound, Math.min(elapsed, FUSE_MS));
+  const points = roundPoints(run.currentRound, Math.min(elapsed, fuseMs(run.currentRound)));
   run.rounds.push({ round: run.currentRound, answer: canonical, elapsedMs: elapsed, points });
   run.score += points;
   run.pending = null;
@@ -196,8 +201,8 @@ export function confirmSuggestion(run: RunRecord, round: number, accept: boolean
  */
 export function reportTimeout(run: RunRecord, round: number, now: number): boolean {
   if (run.status !== "active" || round !== run.currentRound) return false;
-  if (now >= run.roundStartedAt + FUSE_MS - 250) {
-    explode(run, Math.min(now, run.roundStartedAt + FUSE_MS));
+  if (now >= fuseEndsAt(run) - 250) {
+    explode(run, Math.min(now, fuseEndsAt(run)));
     return true;
   }
   return false;
@@ -267,7 +272,7 @@ export function toRunView(
       answer: r.answer,
       elapsedMs: r.elapsedMs,
       points: r.points,
-      band: speedBand(r.elapsedMs),
+      band: speedBand(r.elapsedMs, fuseMs(r.round)),
     })),
     current: active
       ? {
@@ -275,7 +280,7 @@ export function toRunView(
           title: category.title,
           rule: category.rule,
           startsAt: run.roundStartedAt,
-          deadline: run.roundStartedAt + FUSE_MS,
+          deadline: fuseEndsAt(run),
         }
       : null,
     pending: active && run.pending ? { suggestion: run.pending.canonical } : null,

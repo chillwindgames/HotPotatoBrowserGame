@@ -59,6 +59,7 @@ Measurable targets:
 
 - Every player gets the same ladder of 10 categories each day, from easy to very hard.
 - Each round has a fuse of about 15 seconds. The player types one valid answer before it burns out.
+- *As built:* the fuse gets shorter as the day goes on: 15 s for rounds 1 to 3, 12 s for rounds 4 to 6, 10 s for rounds 7 and 8, and 8 s for rounds 9 and 10 (`FUSE_TIERS` in `src/shared/rules.ts`). The server sets each round's deadline, the round label shows the fuse length, and screen readers hear "Shorter fuse" when it drops.
 - Wrong answers are rejected and the player can retry while the fuse burns. If time runs out, the potato explodes and the run ends.
 - No suggestions while typing. Matching on submit is forgiving, and near misses ask the player to confirm a correction.
 - One run per day.
@@ -98,6 +99,7 @@ Measurable targets:
 - **PWA:** a web app manifest and a service worker cache the app shell, so it loads instantly and can be added to the home screen. The service worker never caches API responses that contain game content.
 - **Share card:** plain emoji text (for example `🥔🥔🥔🥔🥔💥 Round 6`) copied through the Web Share API or the clipboard. It contains no answers. An optional image or short clip of the explosion is generated on the device for short-video sharing. *As built:* the text card is done, with a speed row (🟢🟡🟠) and a challenge link; the image and clip export are not built yet.
 - **Art:** a hand-inked cartoon style. The potato in four moods (calm, nervous, panicked, cooled) and the explosion were drawn with Canva's AI image tools, then cut out and exported as small WebP files in `public/art/`. *As built:* the images are then roughened with `scripts/art/roughen.py` (fewer flat colour tones, a slightly wobbly hand-traced outline in dark ink, hard cut-out edges and a little speckle) so they look less polished and more hand-made. The rest of the look (a tiny paper-grain tile, wobbly torn-paper borders, offset shadows, the fuse) is CSS and inline SVG. Headings and the logo use Permanent Marker for a rough hand-lettered feel; body text and the timed category title use Fredoka, which is easier to read at speed. Both fonts are self-hosted.
+- **Background:** *As built:* the page background is the same in every round. An earlier coloured glow that grew behind the potato in the late rounds was removed; the rising heat now shows only in the potato's face, the fuse and the sound.
 - **Theme:** *As built:* dark ("night kitchen") by default, with a light theme in Settings. The choice is stored on the device (`hp_theme` in local storage) and applied by a tiny same-origin script, `public/theme.js`, before the page paints, so there is no flash of the wrong theme and no inline script.
 - **Accessibility:** full keyboard play, visible focus, screen reader announcements for round start, time warnings and results, a reduced-motion mode that calms the shaking and flashing, and colour contrast that meets AA.
 
@@ -109,7 +111,7 @@ Measurable targets:
   - Target size: buttons are at least 40 px tall and icon buttons 44 px, above the 24 px minimum of WCAG 2.5.8.
   - Motion and flashing: calm motion follows the system "reduce motion" setting by default and can be changed in Settings. The explosion flash is a single 0.6 s flash, well under the three-flashes-per-second limit.
   - Sound: never plays before the first tap, and a mute button is always visible.
-  - Zoom and reflow: the page can be zoomed, and the home and privacy pages fit a 320 px wide screen without sideways scrolling (checked by a browser test).
+  - Zoom, reflow and orientation: the page can be zoomed and works in portrait and landscape. On short screens (a phone turned sideways, an open keyboard, or 200 to 400% zoom) the potato drawing shrinks, and below 340 px of height it is hidden, so the category, the fuse and the answer box stay on screen together. The answer bar has a solid background so a near-miss prompt is never drawn over the potato, and the round dots shrink so the score never runs under the sound and settings buttons. `tests/e2e/layout.spec.ts` checks phones sideways, 280 to 768 px wide screens, 200% zoom and 400% zoom (320 × 256, WCAG 1.4.10) for sideways scrolling, controls pushed off screen and overlapping controls, and checks that turning the phone mid-round keeps the round playable.
   - Timing: the fuse is the game, so it falls under the real-time exception of WCAG 2.2.1 (Timing Adjustable). Wrong answers do not end the run, and the 5-seconds-left warning is spoken.
   - Automated checks: axe (WCAG 2.0 to 2.2 A and AA rules) runs in the browser tests on the home page, the privacy page, a live round and the result screen, in both themes. It finds no issues.
 - **Localisation-ready:** all text in one strings file. English at launch.
@@ -180,7 +182,7 @@ The server is the only source of truth for time and score.
 - Rate limits per player, IP address and route are kept in Redis.
 - Scores that are statistically impossible (for example, every answer under 300 ms) are flagged and kept off the leaderboard until reviewed.
 
-*As built:* the speed bonus is up to 100 points, falling linearly over the 15-second fuse after a 250 ms latency allowance; points per round are (100 + speed bonus) × round, plus 500 for clearing all 10. Answers are accepted up to 1.5 s after the fuse to cover network delay. Each round's fuse lights at a server time sent with the category (2 s after the start, 1.8 s after each correct answer), so the countdown animation and the server agree. A run is flagged when 3 or more rounds are answered in under 400 ms. Every write is a compare-and-set on a version number, so two tabs cannot race each other.
+*As built:* the speed bonus is up to 100 points, falling linearly over that round's fuse (15, 12, 10 or 8 seconds) after a 250 ms latency allowance, so a fast answer on a short fuse earns the same bonus share as one on a long fuse; points per round are (100 + speed bonus) × round, plus 500 for clearing all 10. Answers are accepted up to 1.5 s after the fuse to cover network delay. Each round's fuse lights at a server time sent with the category (2 s after the start, 1.8 s after each correct answer), so the countdown animation and the server agree. A run is flagged when 3 or more rounds are answered in under 400 ms. Every write is a compare-and-set on a version number, so two tabs cannot race each other.
 - Leaderboard writes happen only on the server after a run is finished.
 
 ## 9. Data model
