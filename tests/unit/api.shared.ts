@@ -378,7 +378,7 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         expect(res.body.data.runs).toHaveLength(1);
         expect(res.body.data.runs[0].rounds[0].answer).toBe("Zorbleberry");
         expect(res.body.data.runs[0]).toMatchObject({ attemptsThisRound: 0, pendingSuggestion: null });
-        expect(res.body.data.runs[0].lastReply.response).toContain("correct");
+        expect(res.body.data.runs[0].lastReply.outcome.outcome).toBe("correct");
         expect(Object.keys(res.body.data).sort()).toEqual(["player", "runs"]);
       });
 

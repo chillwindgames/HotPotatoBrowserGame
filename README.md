@@ -236,7 +236,7 @@ The controller is the operator of Hot Potato (chillwindgames). For any question 
 | Data | Purpose | Legal basis | Retention |
 | --- | --- | --- | --- |
 | Random player id (cookie) | One run per day, streaks, leaderboard entry | Performance of the service the player requests (Art. 6(1)(b)) | Until deleted by the player, or 13 months after the last run is started |
-| Guess count and any open "did you mean" suggestion in the current round, and a copy of the last reply sent to the player | Guess limit, resuming a run, safe retries | Art. 6(1)(b) | Part of the run, same as the player id |
+| Guess count and any open "did you mean" suggestion in the current round, and the result of the last answer (runs from before 22 December 2026 may hold the whole last reply) | Guess limit, resuming a run, safe retries | Art. 6(1)(b) | Part of the run, same as the player id |
 | Rate-limit counters that use the player id | Preventing automated guessing | Legitimate interest in a fair and secure game (Art. 6(1)(f)) | In Redis, at most one hour |
 | Runs, round times and scores | Scoring, leaderboards, streaks, stats | Art. 6(1)(b) | Same as the player id |
 | Random player name, given by the game | Leaderboards and challenge links | Art. 6(1)(b) | Same as the player id |

@@ -18,7 +18,7 @@ Last reviewed: 21 December 2026, after player-chosen names were replaced by rand
 | Purpose | Run the daily game: one run per player per day, server-side scoring, resuming a run, streaks. |
 | Legal basis | Art. 6(1)(b), the service the player asks for. The cookie is strictly necessary (ePrivacy Art. 5(3)). |
 | Data subjects | Players. |
-| Personal data | Random player id (UUID v4, in the `__Host-hp_pid` cookie); runs (date, status, rounds cleared, accepted answers, server times, score, a share code, the guess count and any open near-miss suggestion for the current round, a copy of the last reply for safe retries); streak counters; last-seen date. |
+| Personal data | Random player id (UUID v4, in the `__Host-hp_pid` cookie); runs (date, status, rounds cleared, accepted answers, server times, score, a share code, the guess count and any open near-miss suggestion for the current round, the result of the last answer for safe retries (runs from before 22 December 2026 may hold the whole last reply)); streak counters; last-seen date. |
 | Not collected | Name, email, age, location, device ids, wrong guesses, IP addresses in the database. |
 | Recipients | Vercel (hosting), Neon (database). |
 | Transfers | Stored in the EU (Frankfurt). Providers are US companies: EU-US Data Privacy Framework or Standard Contractual Clauses. |
