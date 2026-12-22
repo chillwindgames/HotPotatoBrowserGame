@@ -6,7 +6,6 @@ export type RunStatus = "active" | "exploded" | "perfect";
 export interface RoundView {
   round: number;
   title: string;
-  rule: string;
   /** Server time (epoch ms) when the fuse lights. */
   startsAt: number;
   /** Server time (epoch ms) when the fuse burns out. */
@@ -24,7 +23,6 @@ export interface ClearedRound {
 export interface RevealRound {
   round: number;
   title: string;
-  rule: string;
   yourAnswer: string | null;
   /** A sample of other valid answers, never the full list. */
   samples: string[];

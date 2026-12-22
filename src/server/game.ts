@@ -249,7 +249,6 @@ export function revealRound(ladder: CompiledLadder, date: string, round: number,
   return {
     round,
     title: c.title,
-    rule: c.rule,
     yourAnswer: yours,
     samples: sampleAnswers(c.compiled.canonicals, yours, `${date}|${round}`),
     totalAnswers: c.compiled.canonicals.length,
@@ -293,7 +292,6 @@ export function toRunView(
       ? {
           round: run.currentRound,
           title: category.title,
-          rule: category.rule,
           startsAt: run.roundStartedAt,
           deadline: fuseEndsAt(run),
         }

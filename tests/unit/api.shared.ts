@@ -47,6 +47,8 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         const cookie = res.headers.get("set-cookie")!;
         expect(cookie).toMatch(/^__Host-hp_pid=[0-9a-f-]{36}; Path=\/; Max-Age=34560000; HttpOnly; SameSite=Lax; Secure$/);
         expect(res.body.run.current).toMatchObject({ round: 1, title: ladder.categories[0]!.title });
+        // The rule is an editor's note: players only ever get the title.
+        expect(res.body.run.current).not.toHaveProperty("rule");
         expect(res.body.run.current.startsAt).toBe(T0 + FIRST_ROUND_DELAY_MS);
         const text = JSON.stringify(res.body);
         for (const cat of ladder.categories) for (const a of cat.answers) expect(text).not.toContain(a.canonical);
@@ -339,6 +341,7 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
         const text = JSON.stringify(res.body);
         expect(text).toContain(ladder.categories[3]!.title);
         for (const cat of ladder.categories.slice(4)) expect(text).not.toContain(cat.title);
+        for (const cat of ladder.categories) expect(text).not.toContain(cat.rule);
         for (const cat of ladder.categories) for (const a of cat.answers) expect(text).not.toContain(a.canonical);
         // Asking about a later round gets nothing.
         api.time = res.body.current.startsAt + 1000;

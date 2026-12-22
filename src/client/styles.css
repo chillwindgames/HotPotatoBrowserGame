@@ -642,11 +642,6 @@ input:not([type]) {
 .intro-text {
   color: var(--ink-soft);
 }
-.rule {
-  margin: 4px 0 0;
-  font-size: 0.95rem;
-  color: var(--ink-soft);
-}
 @keyframes drop {
   from {
     transform: translateY(-14px) scale(0.92);
@@ -1208,9 +1203,6 @@ input:not([type]) {
 }
 .short-screen .category {
   font-size: clamp(1.1rem, calc(var(--vis-h, 100vh) * 0.045), 1.5rem);
-}
-.short-screen .rule {
-  font-size: 0.85rem;
 }
 .short-screen .potato-wrap {
   min-height: 0;

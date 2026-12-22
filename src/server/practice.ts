@@ -140,7 +140,7 @@ export function toPracticeView(p: PracticeState, ladder: CompiledLadder, token: 
     current:
       round === null
         ? null
-        : { round, title: category!.title, rule: category!.rule, startsAt: p.startsAt, deadline: p.startsAt + fuseMs(round) },
+        : { round, title: category!.title, startsAt: p.startsAt, deadline: p.startsAt + fuseMs(round) },
     pending: round !== null && p.pending !== null ? { suggestion: answerAt(round, p.pending) ?? "" } : null,
     reveal: round === null ? rounds.map((r) => revealRound(ladder, p.date, r.round, r.answer)) : null,
     token,

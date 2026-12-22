@@ -323,12 +323,7 @@ export function Game(props: {
             )}
           </p>
           {waiting && <h1 class="category intro-text">{t.getReady}</h1>}
-          {showCategory && (
-            <>
-              <h1 class="category">{category.title}</h1>
-              <p class="rule">{category.rule}</p>
-            </>
-          )}
+          {showCategory && <h1 class="category">{category.title}</h1>}
           {phase === "live" && current && !practice && (
             <p class="worth" aria-hidden="true">
               {formatPoints(basePoints(scoring, current.round))} {t.points} <span>{t.speedNow(speedNow)}</span>
