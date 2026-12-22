@@ -14,7 +14,7 @@
       <main class="prose">
         <p><a href="/">← Back to the potato</a></p>
         <h1>Privacy</h1>
-        <p class="muted">Last updated: 21 December 2026</p>
+        <p class="muted">Last updated: 22 December 2026</p>
 
         <p>
           Spudfuse is built to know as little about you as possible. There is no sign-up, no advertising, no tracking
@@ -74,6 +74,13 @@
                 <td colspan="3">Not stored. Only the answer that was accepted is kept.</td>
               </tr>
               <tr>
+                <td>Practice rounds, if you keep playing after your run has ended</td>
+                <td colspan="3">
+                  Not stored by us. Our server checks each answer and forgets it. Your place is kept in your own browser
+                  (see below).
+                </td>
+              </tr>
+              <tr>
                 <td>Your IP address</td>
                 <td>Security and rate limiting</td>
                 <td>Legitimate interest in keeping the game secure (Art. 6(1)(f))</td>
@@ -115,7 +122,10 @@
           necessary for the game you asked for, so no consent banner is needed (ePrivacy Directive,
           Article 5(3)). Your browser also keeps up to three settings you choose in local storage: sound on or off
           (<code>hp_muted</code>), calm motion (<code>hp_calm_motion</code>) and the light theme
-          (<code>hp_theme</code>). They never leave your device. The app
+          (<code>hp_theme</code>). They never leave your device. If you play practice rounds, your browser tab also
+          remembers your place in them (<code>hp_practice</code> in session storage: the day, the round, when it
+          started, how many guesses you made in it, any open "did you mean" suggestion and which answers were accepted). It is sent to our server with each practice answer, is never stored there, and is gone when you close the
+          tab. The app
           files are cached on your device so the game loads fast; answers and scores are never cached.
         </p>
         <p>

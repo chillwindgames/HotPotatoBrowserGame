@@ -78,6 +78,27 @@ export interface AnswerResponse {
   run: RunView;
 }
 
+/** Practice after an exploded run. It never counts: no points, and nothing is saved on the server. */
+export interface PracticeView {
+  date: string;
+  /** The practice rounds that are over. `answer` is null for a miss. */
+  rounds: { round: number; answer: string | null }[];
+  /** The round in play, or null once every round is over. */
+  current: RoundView | null;
+  pending: { suggestion: string } | null;
+  /** Sample answers for the practice rounds, only once every round is over. */
+  reveal: RevealRound[] | null;
+  /** The signed practice state. The browser sends the latest one back with each request. */
+  token: string;
+  serverNow: number;
+}
+
+export interface PracticeResponse {
+  outcome: AnswerOutcome;
+  suggestion?: string;
+  practice: PracticeView;
+}
+
 export interface StatsResponse {
   date: string;
   puzzle: number;

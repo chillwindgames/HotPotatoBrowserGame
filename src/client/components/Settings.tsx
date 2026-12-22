@@ -58,6 +58,7 @@ export function Settings(props: { onClose: () => void; calmMotion: boolean; onCa
       await api("DELETE", "/api/me");
       try {
         localStorage.clear();
+        sessionStorage.clear();
       } catch {
         /* ignore */
       }

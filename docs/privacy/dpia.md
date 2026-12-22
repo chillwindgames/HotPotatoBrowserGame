@@ -5,7 +5,7 @@ process special-category data, does not profile or monitor players systematicall
 and does not make automated decisions with legal effect. This short assessment is
 kept anyway and updated whenever a feature touches personal data.
 
-Last reviewed: 21 December 2026, after player-chosen names were replaced by random names.
+Last reviewed: 22 December 2026, after practice mode was added.
 
 ## 1. What is processed
 
@@ -48,7 +48,7 @@ than the game does now. Instead every player gets the settings a child should ha
 | Data collected | A random id and game results. No name, email, location, photos or contacts. |
 | Contact with strangers | None. No chat, no free text shown to others, no friend lists. Names are random. |
 | Ads, purchases, profiling | None. |
-| Pressure to keep playing | One run a day. There is a streak, but no notifications and nothing is lost except the counter. |
+| Pressure to keep playing | One run a day. After losing, the rest of that day's rounds can be played for practice, with nothing to win. There is a streak, but no notifications and nothing is lost except the counter. |
 | Sharing | Only when the player presses Share. The text holds the score and a link that shows the random name, score and round. |
 | Understanding | The privacy page uses plain words. Data download and deletion are two taps away in Settings. |
 | Parents | The privacy page says how to see or erase the data and how to have an emailed detail deleted. |
@@ -79,6 +79,7 @@ The processing is low risk. No consultation with a supervisory authority is need
 
 ## Change log
 
+- 2026-12-22: practice mode reviewed. Practice answers are checked and not stored; the player's place is a signed token in the tab's session storage. The risk stays low.
 - 2026-12-21: GDPR scan. Runs of people who still play used to be kept without limit; they now expire after 13 months. Tables locked to the owner role.
 - 2026-12-21: children assessed in their own section; likelihood raised to medium because children are likely to play.
 - 2026-12-21: monitoring and logging reviewed. No new personal data: error counts are plain numbers, and health checks send none. Browser crash reports and analytics were considered and left out.

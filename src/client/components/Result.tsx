@@ -1,11 +1,12 @@
-import { useEffect, useState } from "preact/hooks";
-import type { ChallengeResponse, LeaderboardEntry, LeaderboardResponse, RunView, StatsResponse } from "../../shared/api-types.ts";
+import { useEffect, useRef, useState } from "preact/hooks";
+import type { ChallengeResponse, LeaderboardEntry, LeaderboardResponse, PracticeView, RunView, StatsResponse } from "../../shared/api-types.ts";
 import { msUntilNextDay } from "../../shared/dates.ts";
 import { formatPoints, shareText } from "../../shared/share.ts";
 import { ROUNDS, scoreParts, scoringFor } from "../../shared/rules.ts";
 import { api, serverNow } from "../api.ts";
 import explosion from "../art/explosion.webp";
 import { boardRows } from "../board.ts";
+import { canPractise } from "../practice.ts";
 import { t } from "../strings.ts";
 import { Potato } from "./Potato.tsx";
 import { ScoreCounter } from "./ScoreCounter.tsx";
@@ -157,9 +158,27 @@ export function Result(props: {
   stats: StatsResponse | null;
   challenge: ChallengeResponse | null;
   displayName: string | null;
+  practice: PracticeView | null;
+  /** Practice ended a moment ago: open at the practice card instead of the top. */
+  practiceEnded: boolean;
+  busy: boolean;
+  error: string | null;
+  onPractise: () => void;
 }) {
-  const { run } = props;
+  const { run, practice } = props;
   const result = run.result!;
+  // Once practice is over, its rounds complete the list of the day's questions.
+  const practised = practice?.reveal ? practice : null;
+  const reveal = [...result.reveal, ...(practised?.reveal ?? [])];
+  const practiceCard = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (props.practiceEnded) practiceCard.current?.scrollIntoView({ block: "center" });
+  }, []);
+  const questions = useRef<HTMLHeadingElement>(null);
+  const showQuestions = () => {
+    questions.current?.scrollIntoView();
+    questions.current?.focus({ preventScroll: true });
+  };
   const [board, setBoard] = useState<LeaderboardResponse | null>(null);
   const parts = scoreParts(scoringFor(run.date), run.rounds, result.perfect);
   // Only today's challenge can be compared, and opening your own link is not a challenge.
@@ -227,6 +246,32 @@ export function Result(props: {
         </p>
       )}
 
+      {canPractise(run) && (
+        <section class="card practice" ref={practiceCard}>
+          {practised ? (
+            <>
+              <p role="status">{t.practiceDone(practised.rounds.filter((r) => r.answer !== null).length, practised.rounds.length)}</p>
+              <button class="btn small" onClick={showQuestions}>
+                {t.practiceAnswers}
+              </button>
+            </>
+          ) : (
+            <>
+              <h2>{t.practiceTitle}</h2>
+              <p>{t.practiceIntro(result.reachedRound + 1 + (practice?.rounds.length ?? 0), ROUNDS)}</p>
+              <button class="btn" disabled={props.busy} onClick={props.onPractise}>
+                {t.practiceStart}
+              </button>
+              {props.error && (
+                <p class="form-msg" role="alert">
+                  {props.error}
+                </p>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
       <section class="card stats-row">
         <div>
           <strong>{result.rank ? t.rank(result.rank.rank, result.rank.total) : "–"}</strong>
@@ -259,13 +304,18 @@ export function Result(props: {
       {board && <Board title={t.leaderboard} entries={board.entries} me={me} />}
 
       <section class="card reveal">
-        <h2>{t.yourAnswers}</h2>
+        <h2 ref={questions} tabIndex={-1}>
+          {t.yourAnswers}
+        </h2>
         <ol class="reveal-list">
-          {result.reveal.map((r) => {
+          {reveal.map((r) => {
             const cleared = run.rounds.find((x) => x.round === r.round);
             return (
-              <li key={r.round} class={cleared ? "ok" : "missed"}>
-                <p class="reveal-round">{t.roundLabel(r.round)}</p>
+              <li key={r.round} class={r.yourAnswer !== null ? "ok" : "missed"}>
+                <p class="reveal-round">
+                  {t.roundLabel(r.round)}
+                  {r.round > result.reachedRound && ` · ${t.practiceTag}`}
+                </p>
                 <p class="reveal-title">{r.title}</p>
                 {cleared ? (
                   <p>
@@ -273,6 +323,10 @@ export function Result(props: {
                     <span class="muted">
                       ({(cleared.elapsedMs / 1000).toFixed(1)} s, +{formatPoints(cleared.points)})
                     </span>
+                  </p>
+                ) : r.yourAnswer !== null ? (
+                  <p>
+                    {t.youSaid}: <strong>{r.yourAnswer}</strong>
                   </p>
                 ) : (
                   <p class="muted">{t.noAnswer}</p>

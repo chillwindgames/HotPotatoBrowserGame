@@ -268,6 +268,153 @@ export function apiSuite(name: string, makeStore: () => Promise<Store>) {
       });
     });
 
+    describe("practice after a lost run", () => {
+      type Practice = { token: string; current: { round: number; startsAt: number; deadline: number } | null };
+      const startPractice = async (c: Client, token?: string) => c.post("/api/practice/start", token ? { token } : {});
+      const lose = async (c: Client, cleared: number) => {
+        await c.start();
+        await play(api, c, cleared);
+        await explode(api, c);
+      };
+
+      it("plays to the end without changing the score, the streak, the boards, the stats or anything stored", async () => {
+        const c = api.client();
+        await lose(c, 5);
+        const snapshot = async () => ({
+          run: { ...(await c.get("/api/run/state")).body.run, serverNow: 0 },
+          me: (await c.get("/api/me")).body.data,
+          board: (await c.get("/api/leaderboard")).body,
+          stats: (await c.get("/api/stats/today")).body,
+          challenge: (await c.get(`/api/challenge/${(await c.get("/api/run/state")).body.run.result.shareCode}`)).body,
+        });
+        const before = await snapshot();
+        const save = vi.spyOn(store, "saveRun");
+        const start = vi.spyOn(store, "startRun");
+
+        const started = await startPractice(c);
+        expect(started.status).toBe(200);
+        expect(started.headers.get("cache-control")).toBe("no-store");
+        let practice: Practice = started.body;
+        expect(practice.current!.round).toBe(7);
+
+        // Round 7: a wrong guess, a near miss that is confirmed.
+        api.time = practice.current!.startsAt + 1000;
+        const send = async (action: string, body: Record<string, unknown>) => {
+          const res = await c.post(`/api/practice/${action}`, { ...body, token: practice.token });
+          expect(res.status).toBe(200);
+          practice = res.body.practice;
+          return res.body;
+        };
+        expect((await send("answer", { round: 7, text: "banana" })).outcome).toBe("wrong");
+        expect(await send("answer", { round: 7, text: "Plod" })).toMatchObject({ outcome: "near_miss", suggestion: "Plodd" });
+        const right = await send("confirm", { round: 7, accept: true });
+        expect(right.outcome).toBe("correct");
+        expect(right).not.toHaveProperty("points");
+
+        // Round 8 is missed, and practice goes on.
+        api.time = practice.current!.deadline;
+        expect((await send("timeout", { round: 8 })).outcome).toBe("too_late");
+        expect(practice.current!.round).toBe(9);
+        for (const round of [9, 10]) {
+          api.time = practice.current!.startsAt + 1000;
+          expect((await send("answer", { round, text: ANSWERS[round - 1]! })).outcome).toBe("correct");
+        }
+        expect(practice).toMatchObject({ current: null, rounds: [{ answer: "Plodd" }, { answer: null }, { answer: ANSWERS[8] }, { answer: ANSWERS[9] }] });
+        expect((practice as unknown as { reveal: { round: number }[] }).reveal.map((r) => r.round)).toEqual([7, 8, 9, 10]);
+
+        expect(save).not.toHaveBeenCalled();
+        expect(start).not.toHaveBeenCalled();
+        save.mockRestore();
+        start.mockRestore();
+        expect(await snapshot()).toEqual(before);
+
+        // A reload after the last round brings the same list back.
+        const again = await startPractice(c, practice.token);
+        expect(again.body).toMatchObject({ current: null, rounds: (practice as unknown as { rounds: unknown }).rounds });
+        expect(again.body.reveal).toHaveLength(4);
+      });
+
+      it("shows one question at a time, and no answers until the end", async () => {
+        const c = api.client();
+        await lose(c, 2);
+        const res = await startPractice(c);
+        const text = JSON.stringify(res.body);
+        expect(text).toContain(ladder.categories[3]!.title);
+        for (const cat of ladder.categories.slice(4)) expect(text).not.toContain(cat.title);
+        for (const cat of ladder.categories) expect(text).not.toContain(cat.rule);
+        for (const cat of ladder.categories) for (const a of cat.answers) expect(text).not.toContain(a.canonical);
+        // Asking about a later round gets nothing.
+        api.time = res.body.current.startsAt + 1000;
+        const ahead = await c.post("/api/practice/answer", { round: 9, text: ANSWERS[8]!, token: res.body.token });
+        expect(ahead.body.outcome).toBe("not_active");
+        expect(JSON.stringify(ahead.body)).not.toContain(ladder.categories[8]!.title);
+        expect((await c.post("/api/practice/timeout", { round: 4, token: res.body.token })).body.outcome).toBe("not_active");
+      });
+
+      it("is closed before a run, during one, after round 10 and after a perfect day", async () => {
+        const c = api.client("198.51.100.1");
+        expect((await startPractice(c)).status).toBe(409);
+        await c.start();
+        const during = await startPractice(c);
+        expect(during.status).toBe(409);
+        expect(during.body.error).toBe("no_practice");
+        await play(api, c, 9);
+        await explode(api, c);
+        expect((await startPractice(c)).status).toBe(409);
+        const d = api.client("198.51.100.2");
+        await d.start();
+        await play(api, d, 10);
+        expect((await startPractice(d)).status).toBe(409);
+      });
+
+      it("refuses a token that was edited, or that belongs to someone else", async () => {
+        const a = api.client("198.51.100.1");
+        const b = api.client("198.51.100.2");
+        await lose(a, 1);
+        const { token, current } = (await startPractice(a)).body;
+        api.time = current.startsAt + 1000;
+        const body = { round: 3, text: ANSWERS[2]!, token };
+        await b.start();
+        expect((await b.post("/api/practice/answer", body)).status).toBe(409);
+        expect((await api.client().post("/api/practice/answer", body)).status).toBe(409);
+        // b is still in a real run, so a's token opens nothing there either.
+        expect((await startPractice(b, token)).status).toBe(409);
+        const [payload, signature] = token.split(".");
+        const state = JSON.parse(Buffer.from(payload, "base64url").toString());
+        const forged = `${Buffer.from(JSON.stringify({ ...state, first: 10 })).toString("base64url")}.${signature}`;
+        expect((await a.post("/api/practice/answer", { ...body, round: 10, token: forged })).status).toBe(409);
+        // Starting with a bad token just starts practice from the beginning.
+        expect((await startPractice(a, forged)).body.current.round).toBe(3);
+        expect((await a.post("/api/practice/answer", body)).body.outcome).toBe("correct");
+      });
+
+      it("may be finished after midnight, but not a day later or into the next day's puzzle", async () => {
+        const c = api.client();
+        await lose(c, 8);
+        const { token } = (await startPractice(c)).body;
+        await store.putLadder({ ...rawLadder, date: "2026-12-22" }, "approved");
+        api.time = Date.parse("2026-12-22T00:00:01Z");
+        expect((await c.post("/api/practice/timeout", { round: 10, token })).body).toMatchObject({ outcome: "too_late", practice: { date: DATE, current: null } });
+        expect((await startPractice(c, token)).status).toBe(409);
+        api.time = Date.parse("2026-12-23T00:00:01Z");
+        expect((await c.post("/api/practice/timeout", { round: 10, token })).status).toBe(409);
+      });
+
+      it("shares the real run's limit on guesses, and blocks other sites", async () => {
+        const c = api.client();
+        await lose(c, 0);
+        const { token, current } = (await startPractice(c)).body;
+        api.time = current.startsAt + 100;
+        let last = 200;
+        for (let i = 0; i < 61; i++) last = (await c.post("/api/practice/answer", { round: 2, text: `wrong ${i}`, token })).status;
+        expect(last).toBe(429);
+        for (const action of ["start", "answer", "confirm", "timeout"]) {
+          expect((await c.call("POST", `/api/practice/${action}`, {}, { origin: "https://evil.example" })).status, action).toBe(403);
+        }
+        expect((await c.post("/api/practice/answer", { round: 2, text: "x", token: "x".repeat(1001) })).status).toBe(400);
+      });
+    });
+
     describe("daily stats and leaderboards", () => {
       it("reports the killer round, cacheable", async () => {
         const a = api.client("198.51.100.1");
