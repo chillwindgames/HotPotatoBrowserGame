@@ -251,7 +251,6 @@ export function buildReveal(run: RunRecord, ladder: CompiledLadder): RevealRound
     out.push({
       round: r,
       title: c.title,
-      rule: c.rule,
       yourAnswer: yours,
       samples: sampleAnswers(c.compiled.canonicals, yours, `${run.date}|${r}`),
       totalAnswers: c.compiled.canonicals.length,
@@ -289,7 +288,6 @@ export function toRunView(
       ? {
           round: run.currentRound,
           title: category.title,
-          rule: category.rule,
           startsAt: run.roundStartedAt,
           deadline: fuseEndsAt(run),
         }

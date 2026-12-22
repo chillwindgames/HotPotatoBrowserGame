@@ -59,8 +59,9 @@ function containsRun(haystack: readonly string[], needle: readonly string[]): bo
 
 /**
  * Answers that a category's own title or rule names, as a whole word or
- * phrase. Both are shown when the round starts, so a named answer is a free
- * pass. Words are compared the way answers are (case, accents, plurals,
+ * phrase. The title is shown when the round starts, so a named answer is a free
+ * pass. The rule is an editor's note players never see; it is held to the same
+ * standard so it stays safe to show. Words are compared the way answers are (case, accents, plurals,
  * spelling variants), so "Plimmets" in a rule names the answer "Plimmet".
  */
 export function answerGiveaways(

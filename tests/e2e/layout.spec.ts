@@ -141,7 +141,7 @@ test("with an iPhone keyboard open, the category and the answer box stay in the 
   for (const [height, top] of [[430, 300], [330, 360]] as const) {
     await keyboard(height, top);
     await expect(page.locator("html")).toHaveClass(/keyboard-open/);
-    await expectInBand(top, height, [".score", ".icon-btn", ".fuse", "h1.category", ".rule", "#answer"]);
+    await expectInBand(top, height, [".score", ".icon-btn", ".fuse", "h1.category", "#answer"]);
   }
 
   await keyboard(430, 300);
