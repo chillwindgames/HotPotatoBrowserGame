@@ -8,6 +8,8 @@ import type {
   AnswerResponse,
   ChallengeResponse,
   LeaderboardResponse,
+  PracticeResponse,
+  PracticeView,
   RunView,
   StartResponse,
   StateResponse,
@@ -33,6 +35,19 @@ import { describeError, log } from "./log.ts";
 import type { ErrorCounter } from "./monitor.ts";
 import { displayableName } from "./names.ts";
 import { randomPlayerName } from "./player-names.ts";
+import {
+  canPractise,
+  newPractice,
+  openPractice,
+  practiceAnswer,
+  practiceConfirm,
+  practiceTimeout,
+  resumePractice,
+  sealPractice,
+  toPracticeView,
+  type PracticeOutcome,
+  type PracticeState,
+} from "./practice.ts";
 import type { RateLimiter } from "./ratelimit.ts";
 import { ANONYMOUS_NAME, isFinished, NameTakenError, type Store } from "./store.ts";
 
@@ -42,7 +57,7 @@ export interface Deps {
   /** Counts server errors for the health check. */
   errors: ErrorCounter;
   now: () => number;
-  /** Secret used to pseudonymise IP addresses in rate-limit keys. */
+  /** Secret used to pseudonymise IP addresses in rate-limit keys, and to sign practice tokens. */
   ipSalt: string;
   /** Secret for the daily maintenance job (Vercel Cron sends it as a bearer token). */
   cronSecret: string | null;
@@ -474,6 +489,81 @@ route("POST", /^\/api\/run\/timeout$/, async (req, deps) => {
   return mutateRun(req, deps, null, (run, _ladder, now) =>
     reportTimeout(run, body.round, now) ? { outcome: "too_late" } : { outcome: "not_active" },
   );
+});
+
+// ---------- practice (practice.ts): reads the run once to start, and never writes to the database ----------
+
+const practiceToken = z.string().min(1).max(1000);
+
+async function practiceView(deps: Deps, playerId: string, state: PracticeState, ladder: CompiledLadder, now: number): Promise<PracticeView> {
+  const token = await sealPractice(state, playerId, (text) => hmacHex(deps.ipSalt, text));
+  return toPracticeView(state, ladder, token, now);
+}
+
+function readPractice(deps: Deps, playerId: string, token: string): Promise<PracticeState | null> {
+  return openPractice(token, playerId, (text) => hmacHex(deps.ipSalt, text), safeEqual);
+}
+
+/** Starts practice after an exploded run, or picks it up again when the browser still has a token from today. */
+route("POST", /^\/api\/practice\/start$/, async (req, deps) => {
+  const body = await readJson(req, z.object({ token: practiceToken.optional() }).strict());
+  const now = deps.now();
+  const date = gameDate(now);
+  const playerId = readPlayerId(req, deps);
+  if (!playerId) throw new HttpError(409, "no_practice", "Practice opens after today's run.");
+  let state = body.token ? await readPractice(deps, playerId, body.token) : null;
+  if (state?.date === date) {
+    resumePractice(state, now);
+  } else {
+    const { run } = await loadRun(deps, playerId, date);
+    if (!canPractise(run)) throw new HttpError(409, "no_practice", "Practice opens after today's run.");
+    state = newPractice(run, now);
+  }
+  return json(await practiceView(deps, playerId, state, await requireLadder(deps, date), now));
+});
+
+async function mutatePractice(
+  req: Request,
+  deps: Deps,
+  token: string,
+  act: (state: PracticeState, ladder: CompiledLadder, now: number) => PracticeOutcome,
+): Promise<Response> {
+  const playerId = readPlayerId(req, deps);
+  const state = playerId ? await readPractice(deps, playerId, token) : null;
+  const now = deps.now();
+  // Practice that is under way at midnight may be finished.
+  if (!playerId || !state || state.date < addDays(gameDate(now), -1)) {
+    throw new HttpError(409, "no_practice", "Start practice again.");
+  }
+  const ladder = await requireLadder(deps, state.date);
+  let outcome: PracticeOutcome;
+  try {
+    outcome = act(state, ladder, now);
+  } catch (e) {
+    if (e instanceof RoundNotStartedError) throw new HttpError(409, "not_started", "The fuse is not lit yet.");
+    throw e;
+  }
+  const body: PracticeResponse = { ...outcome, practice: await practiceView(deps, playerId, state, ladder, now) };
+  return json(body);
+}
+
+route("POST", /^\/api\/practice\/answer$/, async (req, deps) => {
+  const body = await readJson(req, answerBody.omit({ requestId: true }).extend({ token: practiceToken }));
+  const playerId = readPlayerId(req, deps);
+  // Shares the real run's limit, so practice is no faster way to guess at the answer lists.
+  if (playerId) await limit(deps, `ans:${playerId}`, 60, 60);
+  const text = body.text.slice(0, MAX_ANSWER_LENGTH);
+  return mutatePractice(req, deps, body.token, (state, ladder, now) => practiceAnswer(state, ladder, body.round, text, now));
+});
+
+route("POST", /^\/api\/practice\/confirm$/, async (req, deps) => {
+  const body = await readJson(req, confirmBody.omit({ requestId: true }).extend({ token: practiceToken }));
+  return mutatePractice(req, deps, body.token, (state, _ladder, now) => practiceConfirm(state, body.round, body.accept, now));
+});
+
+route("POST", /^\/api\/practice\/timeout$/, async (req, deps) => {
+  const body = await readJson(req, timeoutBody.extend({ token: practiceToken }));
+  return mutatePractice(req, deps, body.token, (state, _ladder, now) => practiceTimeout(state, body.round, now));
 });
 
 route("GET", /^\/api\/stats\/today$/, async (_req, deps) => {

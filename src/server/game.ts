@@ -243,19 +243,23 @@ export function sampleAnswers(all: readonly string[], exclude: string | null, se
     .map((x) => x.a);
 }
 
+/** What a finished round shows afterwards: the question, the player's answer and a few others. */
+export function revealRound(ladder: CompiledLadder, date: string, round: number, yours: string | null): RevealRound {
+  const c = ladder.categories[round - 1]!;
+  return {
+    round,
+    title: c.title,
+    rule: c.rule,
+    yourAnswer: yours,
+    samples: sampleAnswers(c.compiled.canonicals, yours, `${date}|${round}`),
+    totalAnswers: c.compiled.canonicals.length,
+  };
+}
+
 export function buildReveal(run: RunRecord, ladder: CompiledLadder): RevealRound[] {
   const out: RevealRound[] = [];
   for (let r = 1; r <= reachedRound(run); r++) {
-    const c = ladder.categories[r - 1]!;
-    const yours = run.rounds.find((x) => x.round === r)?.answer ?? null;
-    out.push({
-      round: r,
-      title: c.title,
-      rule: c.rule,
-      yourAnswer: yours,
-      samples: sampleAnswers(c.compiled.canonicals, yours, `${run.date}|${r}`),
-      totalAnswers: c.compiled.canonicals.length,
-    });
+    out.push(revealRound(ladder, run.date, r, run.rounds.find((x) => x.round === r)?.answer ?? null));
   }
   return out;
 }

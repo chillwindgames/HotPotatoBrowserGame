@@ -1,7 +1,7 @@
 # Record of processing activities
 
 GDPR Article 30(1). Kept up to date with every change that touches personal data.
-Last reviewed: 21 December 2026, after player-chosen names were replaced by random names.
+Last reviewed: 22 December 2026, after practice mode was added.
 
 ## Controller
 
@@ -19,6 +19,7 @@ Last reviewed: 21 December 2026, after player-chosen names were replaced by rand
 | Legal basis | Art. 6(1)(b), the service the player asks for. The cookie is strictly necessary (ePrivacy Art. 5(3)). |
 | Data subjects | Players. |
 | Personal data | Random player id (UUID v4, in the `__Host-hp_pid` cookie); runs (date, status, rounds cleared, accepted answers, server times, score, a share code, the guess count and any open near-miss suggestion for the current round, the result of the last answer for safe retries (runs from before 22 December 2026 may hold the whole last reply)); streak and perfect-day counters; first-played, last-played and last-seen dates; a mark on runs faster than a person can type (kept off the leaderboard, Art. 6(1)(f)). |
+| Practice rounds | Played after a run has ended. Checked by the server and not stored. The state (day, round, fuse start, guess count, accepted answers) is a signed token in the browser tab's session storage (`hp_practice`), sent with each practice request and gone when the tab closes. It holds no player id. Strictly necessary for the practice the player asks for (ePrivacy Art. 5(3)). |
 | Not collected | Name, email, age, location, device ids, wrong guesses, IP addresses in the database. |
 | Recipients | Vercel (hosting), Neon (database). |
 | Transfers | Stored in the EU (Frankfurt). Providers are US companies: EU-US Data Privacy Framework or Standard Contractual Clauses. |
@@ -77,6 +78,7 @@ included; Neon does not say whether buying through the Vercel Marketplace change
 
 ## Change log
 
+- 2026-12-22: practice mode added. Nothing new is stored on the server; one session storage item on the device.
 - 2026-12-21: GDPR scan of the code, database and live site. Runs now expire after 13 months for everyone; tables locked to the owner role; the download covers every column, checked by a test; steps for email requests written down.
 - 2026-12-21: streak dates and the too-fast mark written down; Neon's contracting company updated to Databricks, Inc.
 - 2026-12-21: controller named (Lauri Törmä, private person) here and on the privacy page, as GDPR Article 13(1)(a) requires.

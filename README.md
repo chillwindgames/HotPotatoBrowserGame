@@ -65,6 +65,7 @@ Measurable targets:
 - Wrong answers are rejected and the player can retry while the fuse burns. If time runs out, the potato explodes and the run ends.
 - No suggestions while typing. Matching on submit is forgiving, and near misses ask the player to confirm a correction.
 - One run per day.
+- *As built:* a player who blows up before round 10 can **keep playing for practice**: the remaining rounds, with the same fuses, where a miss just moves on to the next round. At the end every question of the day is listed. Practice never changes the score, streak, leaderboard, share text or daily stats ([section 8](#8-scoring-and-anti-cheat)).
 - *As built:* friend leagues are left out of the first version (Lauri's decision, December 2026). The design below still mentions them where they may come back later; the API, database and app have no league code.
 - Points per round = (base + speed bonus) × round number, plus a bonus for clearing all 10 rounds. Getting further always beats being faster ([section 8](#8-scoring-and-anti-cheat)).
 
@@ -136,6 +137,8 @@ Serverless routes under `/api`. All responses are JSON and carry `Cache-Control:
 | `POST /api/run/answer` | Checks one typed answer for the current round. Returns `correct`, `wrong`, `near_miss` with a suggested correction, or `too_late`. A correct answer also returns the next round's category and when its fuse lights, so there is no separate "start round" call. |
 | `POST /api/run/confirm` | Accepts or rejects a suggested correction. |
 | `POST /api/run/timeout` | The client reports that the fuse ran out. The server ends the round only if its own clock agrees. |
+| `POST /api/practice/start` | After an exploded run: starts practice at the round after the one it ended on, or picks it up again from the browser's token. Reads the run once; writes nothing. |
+| `POST /api/practice/answer`, `/confirm`, `/timeout` | The same as the `run` routes, for practice. They take the latest token and return a new one, and use no database query. |
 | `GET /api/stats/today` | Daily stats: players, the killer round and how far players got. Cacheable for 60 s. |
 | `GET /api/leaderboard` | Today's global top 50. No player ids. Cacheable for 30 s. |
 | `GET /api/challenge/:code` | Resolves a challenge link to the challenger's player name and score for that day. |
@@ -154,7 +157,7 @@ The website source code, bundles, network traffic before a round, and this repos
 - **Content is stored outside this repository.** Ladders live in a separate private content repository and in Postgres. This repository is public, so it only holds code and a few fake test ladders.
 - **The browser gets one category at a time.** A round's category title is sent only when that round starts. Future categories are never sent.
 - **Answer lists never reach the browser during play.** Every answer is checked on the server. The client only learns whether an answer was right, wrong or a near miss, and the near-miss suggestion.
-- **Limited reveal after the run.** After a run ends, the player sees a sample of valid answers for the rounds they reached, not the full lists. Full answer lists for a day are published in the archive only after that day ends at midnight UTC.
+- **Limited reveal after the run.** After a run ends, the player sees a sample of valid answers for the rounds they reached, not the full lists. *As built:* practice follows the same rules: one question at a time, checked on the server, and samples only once every practice round is over. This does mean that anyone who loses can see all 10 of the day's questions, so someone could look ahead in a second browser and then play for real. A second browser could always see the rounds it reached; practice removes the need to answer them. Full answer lists for a day are published in the archive only after that day ends at midnight UTC.
 - **Throttled checking.** Answer checks are rate limited per player and per IP address, so the answer lists cannot be scraped by guessing. *As built:* 60 checks per minute per player, at most 25 guesses per round, and at most 20 new players per hour per IP address.
 - **Nothing in caches.** Content responses are `no-store` and are excluded from the service worker and CDN caches.
 - **Least-privilege access.** The API's database role can read only the current day's content. Future ladders sit in a table only the publishing job can read. *As built:* the API selects only the requested day's ladder, but separate database roles are not set up yet; they are a manual step before launch (section 12.3).
@@ -208,6 +211,8 @@ The server is the only source of truth for time and score.
 Answers are accepted up to 1.5 s after the fuse to cover network delay. Each round's fuse lights at a server time sent with the category (2 s after the start, 1.8 s after each correct answer), so the countdown animation and the server agree. A run is flagged when 3 or more rounds are answered in under 400 ms. Every write is a compare-and-set on a version number, so two tabs cannot race each other.
 - Leaderboard writes happen only on the server after a run is finished.
 
+**Practice cannot touch a score.** *As built* (`src/server/practice.ts`): practice never writes to the database, and an API test compares everything stored, the leaderboard, the stats and the challenge link before and after. The state of a practice session (date, first round, fuse start, guess count, and which answers were accepted) is a small token that the browser keeps and sends back. It is signed with `IP_HASH_SECRET` over the player id and the state, so it cannot be edited, used by another player or used to skip to a later question. Guesses share the real run's limit of 60 a minute. An old token can be sent again to retry a practice round, which gains nothing. Coming back after a reload gives the current round a fresh fuse. Practice under way at midnight UTC may be finished.
+
 ## 9. Data model
 
 Postgres tables (simplified):
@@ -241,7 +246,7 @@ Only the owner role can use the tables: row-level security is on with no policie
 
 - **No sign-up to play.** On first visit the server creates a random player id (UUID v4). It contains nothing about the person.
 - The id is kept in one first-party cookie (`hp_pid`) with `Secure`, `HttpOnly`, `SameSite=Lax` and `__Host-` prefix, valid for 400 days from the last run started. A copy in local storage helps restore it if the cookie is cleared. *As built:* there is no local storage copy. The cookie is `HttpOnly`, so scripts cannot read it, and a copy readable by scripts would undo that protection. The id is created only when the player starts their first run, not on a plain visit.
-- This lets the game enforce one run per day and keep streaks. It is strictly necessary for the service the player asked for, so it needs no consent banner (ePrivacy Directive, Article 5(3)). A browser test (`tests/e2e/site.spec.ts`) fails if any other cookie or stored value appears, if the cookie is set before a run starts, or if a page contacts another site.
+- This lets the game enforce one run per day and keep streaks. It is strictly necessary for the service the player asked for, so it needs no consent banner (ePrivacy Directive, Article 5(3)). A browser test (`tests/e2e/site.spec.ts`) fails if any other cookie or stored value appears on a visit or in a run, if the cookie is set before a run starts, or if a page contacts another site.
 - **Optional sign-in (later):** email magic link or passkey, only to keep streaks across devices. It will be opt-in and will only store the email address needed to sign in.
 - **Player names:** *as built*, players cannot choose or type a name. When a player starts their first run, the server gives them a random name such as "Crispy Tater 4821": an adjective, a kitchen or potato word, and a 4-digit number (`src/server/player-names.ts`, about 13 million combinations, drawn with the platform's secure random source). A unique database index (`db/migrations/002_player_names.sql`) makes sure no two players share a name; on the rare clash the server draws again, up to five times. The word lists are hand-picked to be friendly, and every generated name is also passed through the display-name filter (section 12.2). The name is shown to the player on the result screen, highlighted on the leaderboard, and used on challenge links. It is never chosen by a person, so it cannot be offensive, impersonate anyone, or identify the player. This replaces the earlier optional, player-chosen display name (removed in December 2026 at Lauri's request; `POST /api/me/name` no longer exists).
 
@@ -551,7 +556,7 @@ Without `DATABASE_URL` the API keeps everything in memory and serves the **fake*
 
 ```
 src/client/     Preact app: screens, components, sound, strings, styles, art, service worker
-src/server/     API: routes (http.ts), game rules, matching, stores, rate limits, headers
+src/server/     API: routes (http.ts), game rules, practice, matching, stores, rate limits, headers
 src/shared/     Types and rules used by both sides (scoring, dates, share text)
 db/migrations/  SQL migrations
 content/sample/ The fake development ladder (real ladders never go in this repository)

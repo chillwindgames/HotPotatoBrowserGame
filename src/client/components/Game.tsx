@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { AnswerResponse, RunView } from "../../shared/api-types.ts";
 import { basePoints, FUSE_MS, FUSE_TIERS, ROUNDS, scoringFor, speedPoints } from "../../shared/rules.ts";
 import { formatPoints } from "../../shared/share.ts";
-import { api, ApiFailure, serverNow } from "../api.ts";
+import { ApiFailure, serverNow } from "../api.ts";
 import explosion from "../art/explosion.webp";
+import type { GameReply, GameRun, Send } from "../practice.ts";
 import { restAudio, sfx, startSizzle, stopSizzle, vibrate } from "../sound.ts";
 import { t } from "../strings.ts";
 import { Fuse } from "./Fuse.tsx";
 import { moodFor, Potato, type Mood } from "./Potato.tsx";
 import { ScoreCounter } from "./ScoreCounter.tsx";
 
-type Feedback = { kind: "wrong" | "correct" | "near" | "error"; text: string; key: number } | null;
+type Feedback = { kind: "wrong" | "correct" | "near" | "error" | "missed"; text: string; key: number } | null;
 
 const GAME_MOODS: readonly Mood[] = ["calm", "nervous", "panicked"];
 /** The sunglasses drawing is only needed at the very end, so it loads from this round on. */
@@ -22,7 +22,15 @@ export function heatFor(round: number): number {
   return Math.min(1, Math.max(0, (round - 1) / (ROUNDS - 1)));
 }
 
-export function Game(props: { run: RunView; onFinished: (run: RunView) => void; announce: (s: string) => void }) {
+export function Game(props: {
+  run: GameRun;
+  send: Send;
+  onFinished: (run: GameRun) => void;
+  announce: (s: string) => void;
+  /** Set in practice mode: leaves practice and goes back to the result. */
+  onExit?: () => void;
+}) {
+  const practice = props.run.practised !== undefined;
   const [run, setRun] = useState(props.run);
   const [text, setText] = useState("");
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -46,11 +54,11 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
   const finished = useRef(false);
 
   const current = run.current;
-  const round = current?.round ?? run.result?.reachedRound ?? 1;
   // Keep showing the last category while the potato explodes.
   const lastCategory = useRef(current);
   if (current) lastCategory.current = current;
   const category = current ?? lastCategory.current;
+  const round = category?.round ?? run.result?.reachedRound ?? 1;
 
   // Keep the keyboard up: the input keeps focus for the whole run.
   useEffect(() => {
@@ -87,7 +95,7 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
           if (litRound.current !== c.round) {
             litRound.current = c.round;
             setPhase((p) => (p === "boom" ? p : "live"));
-            setFeedback((f) => (f?.kind === "correct" ? null : f));
+            setFeedback((f) => (f?.kind === "correct" || f?.kind === "missed" ? null : f));
             const shorter = FUSE_TIERS.some((tier) => tier.fromRound === c.round && c.round > 1);
             props.announce(t.announceRound(c.round, c.title, shorter ? Math.round(fuse / 1000) : null));
             startSizzle(heatFor(c.round));
@@ -103,7 +111,8 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
             } else if (secondsLeft <= 5) sfx.tick(false);
             if (secondsLeft === 5) props.announce(t.secondsLeft(5));
           }
-          if (elapsed >= fuse && timeoutSent.current !== c.round) {
+          // A practice round waits while the player is in another tab or app.
+          if (elapsed >= fuse && timeoutSent.current !== c.round && !(practice && document.hidden)) {
             timeoutSent.current = c.round;
             void reportTimeout(c.round);
           }
@@ -124,8 +133,17 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
     };
   }, []);
 
-  function apply(res: AnswerResponse) {
+  function apply(res: GameReply) {
     setRun(res.run);
+    if (practice) {
+      if (res.outcome === "too_late") missRound();
+      if (!res.run.current && !finished.current) {
+        finished.current = true;
+        stopSizzle();
+        setTimeout(() => props.onFinished(res.run), 1600);
+      }
+      return;
+    }
     if (res.run.status !== "active" && !finished.current) {
       finished.current = true;
       stopSizzle();
@@ -142,11 +160,24 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
     }
   }
 
+  /** Practice only: the fuse ran out, so say so and move on. No explosion, nothing is lost. */
+  function missRound() {
+    sfx.wrong();
+    vibrate(60);
+    setText("");
+    setSuggestion(null);
+    setFeedback({ kind: "missed", text: t.practiceMissed, key: Date.now() });
+    props.announce(t.practiceMissed);
+    setPhase("toss");
+    stopSizzle();
+    lastTick.current = -1;
+  }
+
   async function reportTimeout(r: number) {
     // Wait a moment so the server's clock agrees the fuse is out.
     await new Promise((res) => setTimeout(res, 300));
     try {
-      const res = await api<AnswerResponse>("POST", "/api/run/timeout", { round: r });
+      const res = await props.send("timeout", { round: r });
       if (res.run.status === "active" && res.run.current?.round === r) {
         // Clocks disagree slightly; ask again shortly.
         timeoutSent.current = null;
@@ -166,13 +197,8 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
     // A second Enter on the same request while it is still on its way is ignored.
     const key = `${kind}|${c.round}|${accept}|${answer}`;
     if (inFlight.current === key) return;
-    const requestId = crypto.randomUUID();
     inFlight.current = key;
-    const call = () => {
-      return kind === "answer"
-        ? api<AnswerResponse>("POST", "/api/run/answer", { round: c.round, text: answer, requestId })
-        : api<AnswerResponse>("POST", "/api/run/confirm", { round: c.round, accept, requestId });
-    };
+    const call = () => props.send(kind, kind === "answer" ? { round: c.round, text: answer } : { round: c.round, accept });
     const job = queue.current.then(() => (finished.current ? null : call()));
     queue.current = job.catch(() => undefined);
     try {
@@ -189,9 +215,9 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
           vibrate(20);
           setText("");
           setSuggestion(null);
-          setLastPoints({ points: res.points ?? 0, key: Date.now() });
-          setFeedback({ kind: "correct", text: t.correctPoints(res.points ?? 0), key: Date.now() });
-          props.announce(t.announceCorrect(res.points ?? 0));
+          if (!practice) setLastPoints({ points: res.points ?? 0, key: Date.now() });
+          setFeedback({ kind: "correct", text: practice ? t.practiceCorrect : t.correctPoints(res.points ?? 0), key: Date.now() });
+          props.announce(practice ? t.practiceCorrect : t.announceCorrect(res.points ?? 0));
           setPhase("toss");
           stopSizzle();
           lastTick.current = -1;
@@ -251,25 +277,43 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
           {Array.from({ length: ROUNDS }, (_, i) => {
             const r = i + 1;
             const cleared = run.rounds.find((x) => x.round === r);
-            const cls = cleared ? `done band-${cleared.band}` : r === round ? "now" : "";
+            const practised = run.practised?.find((x) => x.round === r);
+            const cls = cleared
+              ? `done band-${cleared.band}`
+              : practised
+                ? practised.answer !== null
+                  ? "done"
+                  : "boom"
+                : practice && r === run.result?.reachedRound
+                  ? "boom"
+                  : r === round
+                    ? "now"
+                    : "";
             return <li key={r} class={cls} aria-hidden="true" />;
           })}
         </ol>
-        <div class="score" aria-live="off">
-          <ScoreCounter value={run.score} class="score-value" />
-          <span class="score-unit">{t.points}</span>
-          {lastPoints && (
-            <span key={lastPoints.key} class="points-pop">
-              {t.correctPoints(lastPoints.points)}
-            </span>
-          )}
-        </div>
+        {practice ? (
+          <button type="button" class="btn small ghost practice-exit" onClick={props.onExit} aria-label={t.practiceExitLabel}>
+            {t.practiceExit}
+          </button>
+        ) : (
+          <div class="score" aria-live="off">
+            <ScoreCounter value={run.score} class="score-value" />
+            <span class="score-unit">{t.points}</span>
+            {lastPoints && (
+              <span key={lastPoints.key} class="points-pop">
+                {t.correctPoints(lastPoints.points)}
+              </span>
+            )}
+          </div>
+        )}
       </header>
 
       <section class="stage">
         <Fuse progress={fuseProgress} lit={phase === "live"} />
         <div class="category-card" aria-live="off">
           <p class="round-label">
+            {practice && <strong class="practice-tag">{t.practiceTag}</strong>}
             {t.roundOf(round, ROUNDS)}
             {current && (
               <span class={current.deadline - current.startsAt < FUSE_MS ? "fuse-length shorter" : "fuse-length"}>
@@ -285,7 +329,7 @@ export function Game(props: { run: RunView; onFinished: (run: RunView) => void; 
               <p class="rule">{category.rule}</p>
             </>
           )}
-          {phase === "live" && current && (
+          {phase === "live" && current && !practice && (
             <p class="worth" aria-hidden="true">
               {formatPoints(basePoints(scoring, current.round))} {t.points} <span>{t.speedNow(speedNow)}</span>
             </p>

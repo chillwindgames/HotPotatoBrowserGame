@@ -614,6 +614,15 @@ input:not([type]) {
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
+.practice-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 8px;
+  background: var(--butter);
+  color: var(--on-accent);
+  border: 2px solid var(--outline);
+  border-radius: var(--wobble-2);
+}
 .fuse-length {
   text-transform: none;
   letter-spacing: 0;
@@ -792,7 +801,8 @@ input:not([type]) {
   font-weight: 700;
   font-size: 1.15rem;
 }
-.feedback.wrong {
+.feedback.wrong,
+.feedback.missed {
   color: var(--tomato);
   animation: nope 0.4s;
 }
@@ -990,6 +1000,13 @@ input:not([type]) {
   font-variant-numeric: tabular-nums;
   font-size: 1.3rem;
   margin-left: 4px;
+}
+
+.practice p {
+  margin: 0 0 12px;
+}
+.practice .form-msg {
+  margin: 12px 0 0;
 }
 
 .reveal {
