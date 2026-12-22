@@ -1,11 +1,11 @@
 # Checks the live site and opens an issue when something is wrong (docs/operations.md).
-# GitHub can start scheduled runs late, and pauses them after 60 days without commits.
+# GitHub starts scheduled runs late and skips some (about one an hour in practice), and
+# pauses them after 60 days without commits.
 name: Monitor
 
 on:
   schedule:
-    - cron: "13,43 * * * *" # quick check: never touches the database
-    - cron: "23 2,8,14,20 * * *" # full check: database, ladders, daily job
+    - cron: "13,43 * * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -26,7 +26,6 @@ jobs:
     env:
       # The SITE_URL repository variable overrides this, for example when undoing the move (docs/domain.md).
       SITE_URL: ${{ vars.SITE_URL || 'https://spudfuse.io' }}
-      FULL: ${{ (github.event_name == 'workflow_dispatch' || github.event.schedule == '23 2,8,14,20 * * *') && '--full' || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,6 +33,16 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      # The quick check never touches the database, so it does not keep it awake. The full one
+      # (database, ladders, daily job) goes by the clock and has two hours to happen, because
+      # GitHub can skip any single scheduled run.
+      - name: Choose the quick or the full check
+        run: |
+          case "$GITHUB_EVENT_NAME $(date -u +%H)" in
+            workflow_dispatch* | *" 02" | *" 03" | *" 08" | *" 09" | *" 14" | *" 15" | *" 20" | *" 21")
+              echo "FULL=--full" >> "$GITHUB_ENV" ;;
+            *) echo "FULL=" >> "$GITHUB_ENV" ;;
+          esac
       - name: Check, with two retries
         id: check
         run: |
@@ -55,7 +64,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="Live site check failed"
-          open=$(gh issue list --state open --author "app/github-actions" --limit 50 --json number,title \
+          # Only the bot's own issues count: anyone can open one with this title in a public repository.
+          open=$(gh api -X GET "repos/$GH_REPO/issues" -f state=open -f "creator=github-actions[bot]" -f per_page=100 \
             --jq "map(select(.title == \"$title\")) | .[0].number // empty")
           if [ "$HEALTHY" = "true" ]; then
             # A quick pass says nothing about the database, so only a full pass closes an alert.

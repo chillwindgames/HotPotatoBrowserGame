@@ -6,8 +6,8 @@ How we notice that something is wrong with the live game, and what to do then. T
 
 | Check | How often | What it covers | Who hears about it |
 | --- | --- | --- | --- |
-| **Monitor** workflow, quick | Every 30 minutes | Home page, security headers, no cookie on a plain visit, Redis, recent server errors | A GitHub issue titled "Live site check failed", assigned to the owner, which GitHub emails |
-| **Monitor** workflow, full | Every 6 hours (02:23, 08:23, 14:23 and 20:23 UTC) | All of the above, plus the database, today's ladder, the daily job, days of ladders left, the privacy page and `security.txt` | Same issue |
+| **Monitor** workflow, quick | About once an hour (set to every 30 minutes, but GitHub starts runs late and skips some) | Home page, security headers, no cookie on a plain visit, Redis, recent server errors | A GitHub issue titled "Live site check failed", assigned to the owner, which GitHub emails |
+| **Monitor** workflow, full | Every 6 hours: any run that starts in the hours 02-03, 08-09, 14-15 or 20-21 UTC, or by hand | All of the above, plus the database, today's ladder, the daily job, days of ladders left, the privacy page and `security.txt` | Same issue |
 | Outside uptime monitor (optional, not set up) | Every 5 minutes | `/api/health` | Email |
 | Vercel notifications | As it happens | Failed deployments and usage limits, on by default | Email |
 
