@@ -31,12 +31,12 @@
     "@axe-core/playwright": "^4.14.1",
     "@fontsource-variable/fredoka": "^5.3.1",
     "@fontsource/permanent-marker": "^5.3.1",
-    "@playwright/test": "^1.63.0",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "pg": "^8.23.1",
     "typescript": "^7.1.2",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }
